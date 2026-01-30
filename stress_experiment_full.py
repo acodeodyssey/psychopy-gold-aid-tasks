@@ -29,8 +29,8 @@ mon.setDistance(VIEWING_DIST)
 mon.setSizePix(SCREEN_RES)
 
 #%% Experiment parameters
-BLOCK_DURATION = 600  # 10 minutes in seconds
-STRESS_PROBE_INTERVAL = 180  # 3 minutes
+BLOCK_DURATION = 300  # 10 minutes in seconds
+STRESS_PROBE_INTERVAL = 60  # 3 minutes
 BREAK_DURATION = 60  # 1 minute break between blocks
 RELAXATION_DURATION = 300  # 5 minutes relaxation between task 1 and 2
 
@@ -42,9 +42,9 @@ GONOGO_GO_COLOR = 'green'
 GONOGO_NOGO_COLOR = 'red'
 
 # Timing - STRESS condition
-GONOGO_STRESS_FIXATION = 0.3
-GONOGO_STRESS_STIMULUS = 0.8
-GONOGO_STRESS_RESPONSE = 1.0
+GONOGO_STRESS_FIXATION = 0.2
+GONOGO_STRESS_STIMULUS = 0.2
+GONOGO_STRESS_RESPONSE = 0.2
 GONOGO_STRESS_ITI = 0.3
 
 # Timing - NO STRESS condition
@@ -75,8 +75,30 @@ et_name = 'Tobii Pro Spark'
 dummy_mode = False
 project_name = None
 
+
+import os
+
 settings = Titta.get_defaults(et_name)
-settings.FILENAME = 'stress_exp_01'
+# Generate unique filename with incremented experiment number if needed
+base_filename = 'stress_exp'
+exp_num = 1
+while True:
+    try:
+        filename = f"{base_filename}_{exp_num:02d}"
+        # Check if file exists (add extension if needed, e.g., .csv, .txt, etc.)
+        # Here, we check for any file with this base name
+        exists = any(
+            fname.startswith(filename)
+            for fname in os.listdir('.')
+        )
+        if not exists:
+            break
+        exp_num += 1
+    except Exception as e:
+        print(f"Error checking filename: {e}")
+        filename = f"{base_filename}_{exp_num:02d}"
+        break
+settings.FILENAME = filename
 pid = settings.FILENAME
 
 #%% Helper functions
@@ -159,7 +181,7 @@ Press 1, 2, 3, 4, or 5"""
     
     # Send to Pro Lab
     ttl.send_custom_event(rec['recording_id'], str(t_probe), 
-                         f'stress_probe_response_{stress_response}')
+                         f'stress_probe_response_{stress_response}',"101")
     
     # Brief feedback
     text_stim.text = f"You selected: {stress_response}\n\nContinuing..."
@@ -216,7 +238,7 @@ Press SPACEBAR to begin"""
     to_master.push_sample(['event,relaxation_phase_start'])
     timestamp = ttl.get_time_stamp()
     ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
-                         'relaxation_phase_start')
+                         'relaxation_phase_start',"201")
     
     # Show forest image for duration
     relaxation_timer = core.Clock()
@@ -243,7 +265,7 @@ Press SPACEBAR to begin"""
     to_master.push_sample(['event,relaxation_phase_end'])
     timestamp = ttl.get_time_stamp()
     ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
-                         'relaxation_phase_end')
+                         'relaxation_phase_end',"202")
     
     # Transition message
     text_stim.text = """Relaxation complete
@@ -306,7 +328,7 @@ Press SPACEBAR to begin"""
     to_master.push_sample([f'event,block_start,{block_name}'])
     timestamp = ttl.get_time_stamp()
     ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])), 
-                         f'block_start_{block_name}')
+                         f'block_start_{block_name}', "1")
     
     # Run trials until time is up
     while block_timer.getTime() < block_duration:
@@ -363,7 +385,7 @@ Press SPACEBAR to begin"""
                 to_master.push_sample([f'event,stimulus,{block_name},{trial_num},{trial_type}'])
                 timestamp = ttl.get_time_stamp()
                 ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
-                                    f'stimulus_{trial_type}')
+                                    f'stimulus_{trial_type}',f"{trial_num}")
             
             # Check for response
             if response is None:
@@ -453,7 +475,7 @@ Press SPACEBAR to begin"""
     to_master.push_sample([f'event,block_start,{block_name}'])
     timestamp = ttl.get_time_stamp()
     ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
-                         f'block_start_{block_name}')
+                         f'block_start_{block_name}',"2")
     
     # Run arrays until time is up
     while block_timer.getTime() < block_duration:
@@ -509,7 +531,7 @@ Press SPACEBAR to begin"""
         to_master.push_sample([f'event,array_start,{block_name},{array_num},{n_targets}'])
         timestamp = ttl.get_time_stamp()
         ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
-                             f'array_{array_num}_targets_{n_targets}')
+                             f'array_{array_num}_targets_{n_targets}',"11")
         
         while array_timer.getTime() < array_duration and not completed:
             # Draw letters
