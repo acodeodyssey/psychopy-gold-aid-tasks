@@ -7,14 +7,31 @@ Randomized block order with LSL integration
 
 from psychopy import visual, monitors, core, event
 import numpy as np
-from titta import Titta, helpers_tobii as helpers
-from titta.TalkToProLab import TalkToProLab
-import TittaLSLPy_v2 as TittaLSLPy
-import pylsl
-import socket
+
+import sys
 import json
 import random
 import string
+import socket
+
+# Dummy mode: set True to run without Tobii/LSL, or use --dummy on command line
+dummy_mode = '--dummy' in sys.argv
+
+
+if not dummy_mode:
+    from titta import Titta, helpers_tobii as helpers
+    from titta.TalkToProLab import TalkToProLab
+    import TittaLSLPy_v2 as TittaLSLPy
+    import pylsl
+else:
+    class DummyHelpers:
+        class MyDot2:
+            def __init__(self, win):
+                from psychopy.visual import Circle
+                self.dot = Circle(win, radius=10, fillColor='white', lineColor='white')
+            def draw(self):
+                self.dot.draw()
+    helpers = DummyHelpers()
 
 #%% Monitor/geometry
 MY_MONITOR = 'testMonitor'
@@ -28,30 +45,36 @@ mon.setWidth(SCREEN_WIDTH)
 mon.setDistance(VIEWING_DIST)
 mon.setSizePix(SCREEN_RES)
 
+
 #%% Experiment parameters
-BLOCK_DURATION = 300  # 10 minutes in seconds
-STRESS_PROBE_INTERVAL = 60  # 3 minutes
+if dummy_mode:
+    BLOCK_DURATION = 60  # 4 minutes in seconds for dummy mode
+    STRESS_PROBE_INTERVAL = 30  # 2 minutes
+    RELAXATION_DURATION = 10  # 5 minutes relaxation between task 1 and 2
+else:
+    BLOCK_DURATION = 600  # 10 minutes in seconds
+    STRESS_PROBE_INTERVAL = 120  # 2 minutes
+    RELAXATION_DURATION = 300  # 5 minutes relaxation between task 1 and 2
 BREAK_DURATION = 60  # 1 minute break between blocks
-RELAXATION_DURATION = 300  # 5 minutes relaxation between task 1 and 2
 
 # Go/No-Go parameters
 GONOGO_GO_PROPORTION = 0.7
 GONOGO_CROSS_SIZE = 100
 GONOGO_CROSS_WIDTH = 20
-GONOGO_GO_COLOR = 'green'
-GONOGO_NOGO_COLOR = 'red'
+GONOGO_GO_COLOR = 'blue'
+GONOGO_NOGO_COLOR = 'orange'
 
-# Timing - STRESS condition
-GONOGO_STRESS_FIXATION = 0.2
-GONOGO_STRESS_STIMULUS = 0.2
-GONOGO_STRESS_RESPONSE = 0.2
-GONOGO_STRESS_ITI = 0.3
+# Timing - STRESS condition (mean ± range for jitter)
+GONOGO_STRESS_FIXATION = (0.2, 0.1)  # 0.1-0.3s
+GONOGO_STRESS_STIMULUS = (0.4, 0.1)  # 0.3-0.5s
+GONOGO_STRESS_RESPONSE = (0.4, 0.1)  # 0.3-0.5s
+GONOGO_STRESS_ITI = (0.2, 0.1)  # 0.1-0.3s
 
-# Timing - NO STRESS condition
-GONOGO_NOSTRESS_FIXATION = 0.5
-GONOGO_NOSTRESS_STIMULUS = 1.5
-GONOGO_NOSTRESS_RESPONSE = 2.0
-GONOGO_NOSTRESS_ITI = 0.8
+# Timing - NO STRESS condition (mean ± range for jitter)
+GONOGO_NOSTRESS_FIXATION = (0.5, 0.2)  # 0.3-0.7s
+GONOGO_NOSTRESS_STIMULUS = (1.5, 0.3)  # 1.2-1.8s
+GONOGO_NOSTRESS_RESPONSE = (2.0, 0.4)  # 1.6-2.4s
+GONOGO_NOSTRESS_ITI = (0.8, 0.3)  # 0.5-1.1s
 
 # Visual Scanning parameters
 SCANNING_GRID_SIZE = (8, 10)  # 8 rows × 10 columns = 80 letters
@@ -62,46 +85,53 @@ SCANNING_DISTRACTOR_LETTERS = 'ABCDEFGHKLMNOPQRSTUVWYZ'  # Exclude X, I, J, O, Q
 SCANNING_N_TARGETS_MIN = 8
 SCANNING_N_TARGETS_MAX = 12
 
-# Timing - STRESS condition
-SCANNING_STRESS_DURATION = 45  # seconds per array
+# Timing - STRESS condition (mean ± range for jitter)
+SCANNING_STRESS_DURATION = (9, 2)  # 7-11 seconds per array
 SCANNING_STRESS_FEEDBACK = True
 
-# Timing - NO STRESS condition  
-SCANNING_NOSTRESS_DURATION = 90  # seconds per array
-SCANNING_NOSTRESS_FEEDBACK = False
+# Timing - NO STRESS condition (mean ± range for jitter)
+SCANNING_NOSTRESS_DURATION = (90, 15)  # 75-105 seconds per array
+SCANNING_NOSTRESS_FEEDBACK = True
 
 #%% ET settings
 et_name = 'Tobii Pro Spark'
-dummy_mode = False
+
 project_name = None
 
 
 import os
 
-settings = Titta.get_defaults(et_name)
-# Generate unique filename with incremented experiment number if needed
-base_filename = 'stress_exp'
-exp_num = 1
-while True:
-    try:
-        filename = f"{base_filename}_{exp_num:02d}"
-        # Check if file exists (add extension if needed, e.g., .csv, .txt, etc.)
-        # Here, we check for any file with this base name
-        exists = any(
-            fname.startswith(filename)
-            for fname in os.listdir('.')
-        )
-        if not exists:
+
+if not dummy_mode:
+    settings = Titta.get_defaults(et_name)
+    # Generate unique filename with incremented experiment number if needed
+    base_filename = 'stress_exp'
+    exp_num = 1
+    while True:
+        try:
+            filename = f"{base_filename}_{exp_num:02d}"
+            exists = any(
+                fname.startswith(filename)
+                for fname in os.listdir('.')
+            )
+            if not exists:
+                break
+            exp_num += 1
+        except Exception as e:
+            print(f"Error checking filename: {e}")
+            filename = f"{base_filename}_{exp_num:02d}"
             break
-        exp_num += 1
-    except Exception as e:
-        print(f"Error checking filename: {e}")
-        filename = f"{base_filename}_{exp_num:02d}"
-        break
-settings.FILENAME = filename
-pid = settings.FILENAME
+    settings.FILENAME = filename
+    pid = settings.FILENAME
+else:
+    settings = None
+    pid = 'dummy_participant'
 
 #%% Helper functions
+def jitter(mean, range_val):
+    """Generate a jittered timing value around a mean"""
+    return mean + random.uniform(-range_val, range_val)
+
 def warm_up_bidirectional_comms(outlet, inlet):
     """Establish bidirectional LSL communication"""
     remote_conn_est = False
@@ -281,39 +311,40 @@ Press SPACEBAR to continue"""
 
 #%% Task functions
 def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec, 
-                     is_stress, block_duration, block_name):
+                     is_stress, block_duration, block_name,instructions_needed):
     """Run one block of go/no-go task"""
     
-    # Set timing based on condition
+    # Set timing based on condition (extract mean and jitter range)
     if is_stress:
-        fixation_dur = GONOGO_STRESS_FIXATION
-        stimulus_dur = GONOGO_STRESS_STIMULUS
-        response_window = GONOGO_STRESS_RESPONSE
-        iti_dur = GONOGO_STRESS_ITI
-        show_timer = True
-        condition_text = "STRESS - Respond QUICKLY!"
+        fixation_params = GONOGO_STRESS_FIXATION
+        stimulus_params = GONOGO_STRESS_STIMULUS
+        response_params = GONOGO_STRESS_RESPONSE
+        iti_params = GONOGO_STRESS_ITI
+        show_timer = False  # Timer disabled in stress condition
+        condition_text = "Respond accurately"
     else:
-        fixation_dur = GONOGO_NOSTRESS_FIXATION
-        stimulus_dur = GONOGO_NOSTRESS_STIMULUS
-        response_window = GONOGO_NOSTRESS_RESPONSE
-        iti_dur = GONOGO_NOSTRESS_ITI
+        fixation_params = GONOGO_NOSTRESS_FIXATION
+        stimulus_params = GONOGO_NOSTRESS_STIMULUS
+        response_params = GONOGO_NOSTRESS_RESPONSE
+        iti_params = GONOGO_NOSTRESS_ITI
         show_timer = False
         condition_text = "Respond accurately"
     
     # Instructions
-    instructions = f"""Go/No-Go Task - {condition_text}
+    if instructions_needed:
+        instructions = f"""Go/No-Go Task - {condition_text}
 
-Press SPACEBAR when you see a GREEN cross
-Do NOT press when you see a RED cross
+        Press SPACEBAR when you see a BLUE cross
+        Do NOT press when you see a ORANGE cross
 
-{'You will see a countdown timer - respond quickly!' if is_stress else 'Take your time and respond accurately'}
+        Take your time and respond accurately
 
-Press SPACEBAR to begin"""
-    
-    stimuli['text'].text = instructions
-    stimuli['text'].draw()
-    win.flip()
-    event.waitKeys(keyList=['space'])
+        Press SPACEBAR to begin"""
+        
+        stimuli['text'].text = instructions
+        stimuli['text'].draw()
+        win.flip()
+        event.waitKeys(keyList=['space'])
     
     # Initialize
     results = {'trial': [], 'type': [], 'response': [], 'rt': [], 'correct': []}
@@ -342,10 +373,18 @@ Press SPACEBAR to begin"""
             stress_probes['rt'].append(stress_rt)
             last_probe_time = current_time
         
-        # Check if we have time for another trial
-        trial_duration = fixation_dur + response_window + iti_dur
-        if block_timer.getTime() + trial_duration > block_duration:
+        # Check if we have time for another trial (use max possible duration)
+        max_trial_duration = (fixation_params[0] + fixation_params[1] + 
+                             response_params[0] + response_params[1] + 
+                             iti_params[0] + iti_params[1])
+        if block_timer.getTime() + max_trial_duration > block_duration:
             break
+        
+        # Generate jittered timing for this trial
+        fixation_dur = jitter(*fixation_params)
+        stimulus_dur = jitter(*stimulus_params)
+        response_window = jitter(*response_params)
+        iti_dur = jitter(*iti_params)
         
         # Determine trial type
         trial_type = 'go' if random.random() < GONOGO_GO_PROPORTION else 'nogo'
@@ -357,20 +396,21 @@ Press SPACEBAR to begin"""
             if frame == 0:
                 tracker.send_message(f'fixation_on_{block_name}_trial_{trial_num}')
         
-        # Stimulus
+        # Stimulus - show for stimulus_dur, then blank screen for remaining response window
         stimulus_cross = stimuli['go_cross'] if trial_type == 'go' else stimuli['nogo_cross']
         event.clearEvents()
         response = None
         rt = None
         stimulus_timer = core.Clock()
         
-        for frame in range(int(response_window * 60)):
+        # Display phase - show cross for stimulus_dur
+        for frame in range(int(stimulus_dur * 60)):
             # Draw stimulus
             for line in stimulus_cross:
                 line.draw()
             
             # Show timer if stress condition
-            if show_timer and frame < int(stimulus_dur * 60):
+            if show_timer:
                 time_left = stimulus_dur - stimulus_timer.getTime()
                 if time_left > 0:
                     stimuli['timer'].text = f"{time_left:.1f}s"
@@ -387,7 +427,7 @@ Press SPACEBAR to begin"""
                 ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
                                     f'stimulus_{trial_type}',f"{trial_num}")
             
-            # Check for response
+            # Check for response during stimulus presentation
             if response is None:
                 keys = event.getKeys(keyList=['space'], timeStamped=stimulus_timer)
                 if keys:
@@ -396,19 +436,42 @@ Press SPACEBAR to begin"""
                     tracker.send_message(f'response_{block_name}_trial_{trial_num}_rt_{rt:.3f}')
                     to_master.push_sample([f'event,response,{block_name},{trial_num},{rt:.3f}'])
         
+        # Response window after stimulus disappears (if response_window > stimulus_dur)
+        remaining_time = response_window - stimulus_dur
+        if remaining_time > 0:
+            for frame in range(int(remaining_time * 60)):
+                win.flip()  # Blank screen
+                
+                # Check for response during blank period
+                if response is None:
+                    keys = event.getKeys(keyList=['space'], timeStamped=stimulus_timer)
+                    if keys:
+                        response = 'press'
+                        rt = keys[0][1]
+                        tracker.send_message(f'response_{block_name}_trial_{trial_num}_rt_{rt:.3f}')
+                        to_master.push_sample([f'event,response,{block_name},{trial_num},{rt:.3f}'])
+        
         # Determine correctness
         correct = (trial_type == 'go' and response == 'press') or \
                  (trial_type == 'nogo' and response is None)
         
-        # Show feedback in stress condition
-        if is_stress and not correct:
-            stimuli['text'].text = "X"
+        # Show feedback for all trials
+        if correct:
+            stimuli['text'].text = "✓ correct"
+            stimuli['text'].color = 'green'
+        else:
+            stimuli['text'].text = "✗ incorrect"
             stimuli['text'].color = 'red'
-            stimuli['text'].pos = (0, 0)
-            stimuli['text'].draw()
-            win.flip()
-            core.wait(0.3)
-            stimuli['text'].color = 'white'
+        
+        stimuli['text'].pos = (0, 0)
+        stimuli['text'].height = 80
+        stimuli['text'].draw()
+        win.flip()
+        core.wait(0.3)
+        
+        # Reset text formatting
+        stimuli['text'].color = 'white'
+        stimuli['text'].height = 40
         
         # Store results
         results['trial'].append(trial_num)
@@ -430,42 +493,44 @@ Press SPACEBAR to begin"""
     return results, stress_probes
 
 def run_visual_scanning_block(win, stimuli, tracker, to_master, ttl, rec,
-                              is_stress, block_duration, block_name):
+                              is_stress, block_duration, block_name,instructions_needed):
     """Run one block of visual scanning task"""
     
     # Set parameters based on condition
     if is_stress:
-        array_duration = SCANNING_STRESS_DURATION
+        array_duration_params = SCANNING_STRESS_DURATION
         show_feedback = SCANNING_STRESS_FEEDBACK
-        show_timer = True
-        condition_text = "STRESS - Find targets QUICKLY!"
+        show_timer = False
     else:
-        array_duration = SCANNING_NOSTRESS_DURATION
+        array_duration_params = SCANNING_NOSTRESS_DURATION
         show_feedback = SCANNING_NOSTRESS_FEEDBACK
         show_timer = False
-        condition_text = "Find all targets carefully"
     
     # Instructions
-    instructions = f"""Visual Scanning Task - {condition_text}
+    if instructions_needed:
+        condition_text = "Find all targets carefully"
+        instructions = f"""Visual Scanning Task - {condition_text}
 
-Find and click on all letter X's in the array
-Click SPACEBAR when you've found them all
+        Find and click all letter '{SCANNING_TARGET_LETTER}' targets
 
-{'You have limited time - work quickly!' if is_stress else 'Take your time to find all targets'}
+        Click on each '{SCANNING_TARGET_LETTER}' you find
+        Press SPACEBAR to move to the next array
 
-Press SPACEBAR to begin"""
-    
-    stimuli['text'].text = instructions
-    stimuli['text'].pos = (0, 0)
-    stimuli['text'].draw()
-    win.flip()
-    event.waitKeys(keyList=['space'])
+        {'Be accurate!'}
+
+        Press SPACEBAR to begin"""
+        
+        stimuli['text'].text = instructions
+        stimuli['text'].draw()
+        win.flip()
+        event.waitKeys(keyList=['space'])
     
     # Initialize
     results = {'array': [], 'n_targets': [], 'n_found': [], 'n_errors': [], 
-               'completion_time': [], 'timed_out': []}
+              'completion_time': [], 'timed_out': []}
     stress_probes = {'time': [], 'response': [], 'rt': []}
     
+    # Initialize block timer and probe timing
     block_timer = core.Clock()
     last_probe_time = 0
     array_num = 0
@@ -475,11 +540,11 @@ Press SPACEBAR to begin"""
     to_master.push_sample([f'event,block_start,{block_name}'])
     timestamp = ttl.get_time_stamp()
     ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
-                         f'block_start_{block_name}',"2")
+                         f'block_start_{block_name}',"11")
     
     # Run arrays until time is up
     while block_timer.getTime() < block_duration:
-        # Check for stress probe
+        # Check for stress probe before starting new array
         current_time = block_timer.getTime()
         if current_time - last_probe_time >= STRESS_PROBE_INTERVAL:
             stress_rating, stress_rt = show_stress_probe(win, stimuli['text'],
@@ -489,21 +554,29 @@ Press SPACEBAR to begin"""
             stress_probes['rt'].append(stress_rt)
             last_probe_time = current_time
         
-        # Check if we have time for another array
-        if block_timer.getTime() + array_duration > block_duration:
+        # Check if we have time for another array (use max possible duration)
+        max_array_duration = array_duration_params[0] + array_duration_params[1]
+        if block_timer.getTime() + max_array_duration > block_duration:
             break
+        
+        # Generate jittered duration for this array
+        array_duration = jitter(*array_duration_params)
         
         # Generate letter array
         n_targets = random.randint(SCANNING_N_TARGETS_MIN, SCANNING_N_TARGETS_MAX)
         letter_array = generate_letter_array(SCANNING_GRID_SIZE, SCANNING_TARGET_LETTER,
                                              SCANNING_DISTRACTOR_LETTERS, n_targets)
         
-        # Create position mapping for clicks
-        target_positions = []
+        # Create letter stimuli
         letter_stims = []
+        target_positions = []
         n_rows, n_cols = SCANNING_GRID_SIZE
-        start_x = -((n_cols - 1) * SCANNING_SPACING) / 2
-        start_y = ((n_rows - 1) * SCANNING_SPACING) / 2
+        
+        # Calculate grid centering
+        grid_width = (n_cols - 1) * SCANNING_SPACING
+        grid_height = (n_rows - 1) * SCANNING_SPACING
+        start_x = -grid_width / 2
+        start_y = grid_height / 2
         
         for i in range(n_rows):
             for j in range(n_cols):
@@ -511,9 +584,8 @@ Press SPACEBAR to begin"""
                 x = start_x + j * SCANNING_SPACING
                 y = start_y - i * SCANNING_SPACING
                 
-                letter_stim = visual.TextStim(win, text=letter, pos=(x, y),
-                                             height=SCANNING_LETTER_SIZE, units='pix',
-                                             color='white')
+                letter_stim = visual.TextStim(win, text=letter, height=SCANNING_LETTER_SIZE,
+                                             pos=(x, y), units='pix', color='white')
                 letter_stims.append(letter_stim)
                 
                 if letter == SCANNING_TARGET_LETTER:
@@ -532,6 +604,9 @@ Press SPACEBAR to begin"""
         timestamp = ttl.get_time_stamp()
         ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
                              f'array_{array_num}_targets_{n_targets}',"11")
+        
+        # Track previous mouse state to detect new clicks
+        prev_mouse_pressed = False
         
         while array_timer.getTime() < array_duration and not completed:
             # Draw letters
@@ -559,8 +634,9 @@ Press SPACEBAR to begin"""
             
             win.flip()
             
-            # Check for clicks
-            if mouse.getPressed()[0]:  # Left click
+            # Check for clicks - only register on new press (transition from not pressed to pressed)
+            buttons = mouse.getPressed()
+            if buttons[0] and not prev_mouse_pressed:  # New click detected
                 mouse_pos = mouse.getPos()
                 
                 # Check if clicked near a letter
@@ -568,15 +644,28 @@ Press SPACEBAR to begin"""
                     if idx not in found_targets:
                         dist = np.sqrt((mouse_pos[0] - letter_stim.pos[0])**2 + 
                                       (mouse_pos[1] - letter_stim.pos[1])**2)
-                        if dist < SCANNING_LETTER_SIZE:
+                        # Use 1.5x letter size for easier clicking
+                        if dist < SCANNING_LETTER_SIZE * 1.5:
                             found_targets.append(idx)
                             click_time = array_timer.getTime()
-                            tracker.send_message(f'click_{block_name}_array_{array_num}_pos_{idx}_time_{click_time:.3f}')
-                            core.wait(0.2)  # Prevent double-clicks
+                            is_target = letter_stims[idx].text == SCANNING_TARGET_LETTER
+                            tracker.send_message(f'click_{block_name}_array_{array_num}_pos_{idx}_letter_{letter_stims[idx].text}_target_{is_target}_time_{click_time:.3f}')
                             break
             
-            # Check for spacebar (completion)
-            if 'space' in event.getKeys(['space']):
+            # Update previous mouse state
+            prev_mouse_pressed = buttons[0]
+            
+            # Count how many actual targets (X's) have been found
+            n_found_x = len([idx for idx in found_targets if letter_stims[idx].text == SCANNING_TARGET_LETTER])
+            
+            # In no-stress condition: auto-complete if all X's found
+            if not is_stress and n_found_x == n_targets:
+                completed = True
+                completion_time = array_timer.getTime()
+            
+            # In both conditions: allow spacebar to advance to next array at any time
+            keys = event.getKeys(['space'])
+            if keys:
                 completed = True
                 completion_time = array_timer.getTime()
         
@@ -594,10 +683,12 @@ Press SPACEBAR to begin"""
         tracker.send_message(f'array_end_{block_name}_array_{array_num}_found_{n_found}_errors_{n_errors}')
         to_master.push_sample([f'event,array_end,{block_name},{array_num},{n_found},{n_errors}'])
         
-        # Show feedback if stress condition
+        # Show feedback if enabled
         if show_feedback:
             accuracy = (n_found / n_targets) * 100
             feedback_text = f"Found: {n_found}/{n_targets}\nErrors: {n_errors}\n"
+            if n_found/n_targets != 1:
+                feedback_text += "Wrong, not correctly identfied X"
             if timed_out:
                 feedback_text += "TIME'S UP!"
             stimuli['text'].text = feedback_text
@@ -627,45 +718,88 @@ Press SPACEBAR to begin"""
     
     return results, stress_probes
 
-#%% Connect to LSL Master
-hostname = socket.gethostname()
 
-print("Looking for LSL master...")
-streams = pylsl.resolve_byprop('type', 'Experiment_master', timeout=10.0)
-if len(streams) == 0:
-    raise RuntimeError('No LSL master found on the network')
-if len(streams) > 1:
-    raise RuntimeError('More than one LSL master found, cannot continue')
-from_master = pylsl.StreamInlet(streams[0])
+if not dummy_mode:
+    #%% Connect to LSL Master
+    hostname = socket.gethostname()
+    print("Looking for LSL master...")
+    streams = pylsl.resolve_byprop('type', 'Experiment_master', timeout=10.0)
+    if len(streams) == 0:
+        raise RuntimeError('No LSL master found on the network')
+    if len(streams) > 1:
+        raise RuntimeError('More than one LSL master found, cannot continue')
+    from_master = pylsl.StreamInlet(streams[0])
+    info = pylsl.StreamInfo('Stress_Experiment', 'Tobii_client', 1,
+                           pylsl.IRREGULAR_RATE, pylsl.cf_string,
+                           f'{hostname}_{et_name}')
+    to_master = pylsl.StreamOutlet(info, 1)
+    print("Establishing LSL connection with master...")
+    warm_up_bidirectional_comms(to_master, from_master)
 
-info = pylsl.StreamInfo('Stress_Experiment', 'Tobii_client', 1,
-                       pylsl.IRREGULAR_RATE, pylsl.cf_string,
-                       f'{hostname}_{et_name}')
-to_master = pylsl.StreamOutlet(info, 1)
+    #%% Connect to eye tracker
+    print("Connecting to eye tracker...")
+    tracker = Titta.Connect(settings)
+    tracker.init()
+    et_name = tracker.buffer.serial_number
+    et_address = tracker.buffer.address
+    wait_for_message('get_eye_tracker', from_master)
+    msg = f'eye_tracker,{et_name},{et_address}'
+    to_master.push_sample([msg])
+    print(f"Connected to eye tracker: {et_name}")
 
-print("Establishing LSL connection with master...")
-warm_up_bidirectional_comms(to_master, from_master)
-
-#%% Connect to eye tracker
-print("Connecting to eye tracker...")
-tracker = Titta.Connect(settings)
-if dummy_mode:
-    tracker.set_dummy_mode()
-tracker.init()
-
-et_name = tracker.buffer.serial_number
-et_address = tracker.buffer.address
-
-wait_for_message('get_eye_tracker', from_master)
-msg = f'eye_tracker,{et_name},{et_address}'
-to_master.push_sample([msg])
-print(f"Connected to eye tracker: {et_name}")
-
-#%% Connect to Pro Lab
-print("Connecting to Tobii Pro Lab...")
-ttl = TalkToProLab(project_name=project_name, dummy_mode=dummy_mode)
-participant_info = ttl.add_participant(pid)
-print(f"Added participant: {pid}")
+    #%% Connect to Pro Lab
+    print("Connecting to Tobii Pro Lab...")
+    ttl = TalkToProLab(project_name=project_name, dummy_mode=dummy_mode)
+    participant_info = ttl.add_participant(pid)
+    print(f"Added participant: {pid}")
+else:
+    # Dummy classes for tracker, ttl, and LSL
+    class DummyTracker:
+        def __init__(self):
+            self.deviations = [(0.0, 0.0)]
+            self.buffer = type('buf', (), {'serial_number': 'DUMMY_SN', 'address': 'DUMMY_ADDR'})()
+        def calibrate(self, win):
+            print("[DUMMY] Calibrating (skipped)")
+        def send_message(self, msg):
+            print(f"[DUMMY] Tracker message: {msg}")
+        def start_recording(self, gaze=True):
+            print("[DUMMY] Start recording")
+        def stop_recording(self, gaze=True):
+            print("[DUMMY] Stop recording")
+        def save_data(self):
+            print("[DUMMY] Save data")
+    class DummyTTL:
+        def __init__(self, *a, **kw):
+            pass
+        def add_participant(self, pid):
+            return {'participant_id': pid, 'recording_id': 'dummy_rec'}
+        def get_state(self):
+            return {'state': 'ready'}
+        def start_recording(self, *a, **kw):
+            return {'recording_id': 'dummy_rec'}
+        def send_custom_event(self, *a, **kw):
+            print(f"[DUMMY] Custom event: {a}, {kw}")
+        def stop_recording(self):
+            print("[DUMMY] Stop recording")
+        def finalize_recording(self, rec_id):
+            print(f"[DUMMY] Finalize recording {rec_id}")
+        def disconnect(self):
+            print("[DUMMY] Disconnect")
+        def get_time_stamp(self):
+            import time
+            return {'timestamp': int(time.time() * 1000)}
+    class DummyLSL:
+        def push_sample(self, msg):
+            print(f"[DUMMY] LSL push: {msg}")
+        def pull_sample(self, timeout=0.0):
+            return (['dummy'], None)
+    tracker = DummyTracker()
+    ttl = DummyTTL()
+    from_master = DummyLSL()
+    to_master = DummyLSL()
+    et_name = 'DUMMY_ET'
+    et_address = 'DUMMY_ADDR'
+    participant_info = {'participant_id': pid, 'recording_id': 'dummy_rec'}
 
 #%% Setup window and stimuli
 win = visual.Window(monitor=mon, fullscr=FULLSCREEN,
@@ -712,13 +846,23 @@ msg = f'calibration_done,{dev_L:.2f},{dev_R:.2f}'
 to_master.push_sample([msg])
 print(f"Calibration complete. Deviations: L={dev_L:.2f}, R={dev_R:.2f}")
 
+
 #%% Start recording
 print("Starting eye tracker recording...")
 tracker.start_recording(gaze=True)
 
-print("Creating LSL gaze stream...")
-sender = TittaLSLPy.Sender(et_address)
-sender.create('gaze')
+if not dummy_mode:
+    print("Creating LSL gaze stream...")
+    sender = TittaLSLPy.Sender(et_address)
+    sender.create('gaze')
+else:
+    class DummySender:
+        def create(self, what):
+            print(f"[DUMMY] Create stream: {what}")
+        def destroy(self, what):
+            print(f"[DUMMY] Destroy stream: {what}")
+    sender = DummySender()
+
 
 #%% Check Pro Lab
 state = ttl.get_state()
@@ -733,7 +877,8 @@ rec = ttl.start_recording("stress_experiment",
 to_master.push_sample(['ready_to_go'])
 print("Ready and waiting for start command from master...")
 
-wait_for_message('start_exp', from_master)
+if not dummy_mode:
+    wait_for_message('start_exp', from_master)
 print("Received start command. Beginning experiment...")
 
 #%% Define and randomize block order
@@ -765,13 +910,11 @@ to_master.push_sample([f'experiment,task_order,{json.dumps(task_order)}'])
 # Welcome
 stimuli['text'].text = """Welcome to the Stress Experiment!
 
-You will complete 4 blocks of tasks:
+You will complete 2 Tasks:
 - Go/No-Go task (respond to green crosses)
 - Visual Scanning task (find target letters)
 
-Each task will be presented in both:
-- Normal conditions
-- Time pressure conditions
+You will be asked how stressed you are
 
 There will be short breaks between blocks
 
@@ -786,33 +929,32 @@ all_stress_probes = {}
 
 for block_idx, block in enumerate(blocks):
     print(f"\nStarting block {block_idx + 1}/4: {block['name']}")
-    
+    instructions_needed = True
+    if block_idx == 1 or block_idx == 3:
+        instructions_needed = False
     if block['task'] == 'gonogo':
         results, stress_probes = run_gonogo_block(
             win, stimuli, tracker, to_master, ttl, rec,
-            block['stress'], BLOCK_DURATION, block['name']
+            block['stress'], BLOCK_DURATION, block['name'],instructions_needed
         )
     else:  # scanning
         results, stress_probes = run_visual_scanning_block(
             win, stimuli, tracker, to_master, ttl, rec,
-            block['stress'], BLOCK_DURATION, block['name']
+            block['stress'], BLOCK_DURATION, block['name'],instructions_needed
         )
     
     all_results[block['name']] = results
     all_stress_probes[block['name']] = stress_probes
     
     # After block 2 (both conditions of first task): show relaxation
-    # After block 1 or 3: show regular break
+    # No break between blocks of same task (blocks 0->1 and 2->3)
     # After block 4: no break
     if block_idx == 1:
         # Just completed both conditions of first task - show relaxation
         print(f"\nCompleted {blocks[0]['task']} task - showing 5-minute relaxation phase")
         show_relaxation_phase(win, forest_image, stimuli['text'], 
                             tracker, to_master, ttl, rec, RELAXATION_DURATION)
-    elif block_idx < 3:
-        # Regular break after block 1 or 3 (within same task)
-        show_break_screen(win, stimuli['text'], block_idx + 1, len(blocks))
-        core.wait(BREAK_DURATION)
+    # No other breaks - seamless transition between blocks of same task
 
 #%% Calculate summary statistics
 print("\n=== Experiment Summary ===")
@@ -850,9 +992,11 @@ stimuli['text'].draw()
 win.flip()
 core.wait(5.0)
 
+
 #%% Cleanup
 print("\nCleaning up...")
-sender.destroy('gaze')
+if hasattr(sender, 'destroy'):
+    sender.destroy('gaze')
 tracker.stop_recording(gaze=True)
 tracker.save_data()
 
