@@ -9,13 +9,21 @@ from psychopy import visual, monitors, core, event
 import numpy as np
 
 import sys
+import argparse
 import json
 import random
 import string
 import socket
 
+
+# --- Argument parsing ---
+parser = argparse.ArgumentParser(description='Stress Experiment')
+parser.add_argument('--dummy', action='store_true', help='Run in dummy mode (no eyetracker/LSL)')
+parser.add_argument('--first-task', choices=['gonogo', 'scanning'], help='Choose which task comes first')
+args, unknown = parser.parse_known_args()
+
 # Dummy mode: set True to run without Tobii/LSL, or use --dummy on command line
-dummy_mode = '--dummy' in sys.argv
+dummy_mode = args.dummy or '--dummy' in sys.argv
 
 
 if not dummy_mode:
@@ -62,10 +70,10 @@ GONOGO_GO_PROPORTION = 0.7
 GONOGO_CROSS_SIZE = 100
 GONOGO_CROSS_WIDTH = 20
 GONOGO_GO_COLOR = 'blue'
-GONOGO_NOGO_COLOR = 'orange'
+GONOGO_NOGO_COLOR = 'blue'
 
 # Timing - STRESS condition (mean ± range for jitter)
-GONOGO_STRESS_FIXATION = (0.2, 0.1)  # 0.1-0.3s
+GONOGO_STRESS_FIXATION = (0.6, 0.1)  # 0.1-0.3s
 GONOGO_STRESS_STIMULUS = (0.4, 0.1)  # 0.3-0.5s
 GONOGO_STRESS_RESPONSE = (0.4, 0.1)  # 0.3-0.5s
 GONOGO_STRESS_ITI = (0.2, 0.1)  # 0.1-0.3s
@@ -73,8 +81,8 @@ GONOGO_STRESS_ITI = (0.2, 0.1)  # 0.1-0.3s
 # Timing - NO STRESS condition (mean ± range for jitter)
 GONOGO_NOSTRESS_FIXATION = (0.5, 0.2)  # 0.3-0.7s
 GONOGO_NOSTRESS_STIMULUS = (1.5, 0.3)  # 1.2-1.8s
-GONOGO_NOSTRESS_RESPONSE = (2.0, 0.4)  # 1.6-2.4s
-GONOGO_NOSTRESS_ITI = (0.8, 0.3)  # 0.5-1.1s
+GONOGO_NOSTRESS_RESPONSE = (0.9, 0.3)  # 1.6-2.4s
+GONOGO_NOSTRESS_ITI = (0.7, 0.2)  # 0.5-1.1s
 
 # Visual Scanning parameters
 SCANNING_GRID_SIZE = (8, 10)  # 8 rows × 10 columns = 80 letters
@@ -170,6 +178,15 @@ def draw_cross(win, color, size, width):
     line2 = visual.Line(win, start=(-size/2, size/2), end=(size/2, -size/2),
                        lineColor=color, lineWidth=width, units='pix')
     return line1, line2
+
+# --- New functions for Go/No-Go circles ---
+def draw_circle(win, color, size):
+    """Draw a filled circle stimulus"""
+    return visual.Circle(win, radius=size/2, fillColor=color, lineColor=color, units='pix')
+
+def draw_hollow_circle(win, color, size, width):
+    """Draw a hollow circle stimulus"""
+    return visual.Circle(win, radius=size/2, fillColor=None, lineColor=color, lineWidth=width, units='pix')
 
 def show_stress_probe(win, text_stim, tracker, to_master, ttl, rec):
     """Display stress probe and collect response"""
@@ -334,8 +351,8 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
     if instructions_needed:
         instructions = f"""Go/No-Go Task - {condition_text}
 
-        Press SPACEBAR when you see a BLUE cross
-        Do NOT press when you see a ORANGE cross
+        Press SPACEBAR when you see a BLUE filled circle (GO)
+        Do NOT press when you see an ORANGE hollow circle (NO-GO)
 
         Take your time and respond accurately
 
@@ -397,18 +414,17 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
                 tracker.send_message(f'fixation_on_{block_name}_trial_{trial_num}')
         
         # Stimulus - show for stimulus_dur, then blank screen for remaining response window
-        stimulus_cross = stimuli['go_cross'] if trial_type == 'go' else stimuli['nogo_cross']
+        stimulus_obj = stimuli['go_circle'] if trial_type == 'go' else stimuli['nogo_circle']
         event.clearEvents()
         response = None
         rt = None
         stimulus_timer = core.Clock()
-        
-        # Display phase - show cross for stimulus_dur
+
+        # Display phase - show circle for stimulus_dur
         for frame in range(int(stimulus_dur * 60)):
             # Draw stimulus
-            for line in stimulus_cross:
-                line.draw()
-            
+            stimulus_obj.draw()
+
             # Show timer if stress condition
             if show_timer:
                 time_left = stimulus_dur - stimulus_timer.getTime()
@@ -416,7 +432,7 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
                     stimuli['timer'].text = f"{time_left:.1f}s"
                     stimuli['timer'].pos = (0, 200)
                     stimuli['timer'].draw()
-            
+
             win.flip()
             
             if frame == 0:
@@ -809,8 +825,8 @@ win = visual.Window(monitor=mon, fullscr=FULLSCREEN,
 # Create reusable stimuli
 stimuli = {
     'fixation': helpers.MyDot2(win=win),
-    'go_cross': draw_cross(win, GONOGO_GO_COLOR, GONOGO_CROSS_SIZE, GONOGO_CROSS_WIDTH),
-    'nogo_cross': draw_cross(win, GONOGO_NOGO_COLOR, GONOGO_CROSS_SIZE, GONOGO_CROSS_WIDTH),
+    'go_circle': draw_circle(win, GONOGO_GO_COLOR, GONOGO_CROSS_SIZE),
+    'nogo_circle': draw_hollow_circle(win, GONOGO_GO_COLOR, GONOGO_CROSS_SIZE, GONOGO_CROSS_WIDTH),
     'text': visual.TextStim(win, height=40, units='pix', wrapWidth=SCREEN_RES[0] - 200),
     'timer': visual.TextStim(win, height=50, units='pix', color='white')
 }
@@ -882,9 +898,16 @@ if not dummy_mode:
 print("Received start command. Beginning experiment...")
 
 #%% Define and randomize block order
+
 # First, decide which task comes first
-task_order = ['gonogo', 'scanning']
-random.shuffle(task_order)
+if args.first_task:
+    if args.first_task == 'gonogo':
+        task_order = ['gonogo', 'scanning']
+    else:
+        task_order = ['scanning', 'gonogo']
+else:
+    task_order = ['gonogo', 'scanning']
+    random.shuffle(task_order)
 
 # For each task, randomize stress/no-stress order
 blocks = []
