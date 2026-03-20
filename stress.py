@@ -316,15 +316,15 @@ def generate_shape_array(win, grid_size, target_shape, distractor_shapes,
 
 
 def show_stress_probe(win, text_stim, tracker, to_master, ttl, rec):
-    probe_text = """How stressed do you feel right now?
+    probe_text = """Wie gestresst fühlen Sie sich gerade?
 
-1 = Not stressed at all
-2 = Slightly stressed
-3 = Moderately stressed
-4 = Very stressed
-5 = Extremely stressed
+1 = Gar nicht gestresst
+2 = Leicht gestresst
+3 = Mäßig gestresst
+4 = Sehr gestresst
+5 = Extrem gestresst
 
-Press 1, 2, 3, 4, or 5"""
+Drücken Sie 1, 2, 3, 4 oder 5"""
     text_stim.text = probe_text
     text_stim.draw()
     win.flip()
@@ -349,7 +349,7 @@ Press 1, 2, 3, 4, or 5"""
     ttl.send_custom_event(rec['recording_id'], str(t_probe),
                           f'stress_probe_response_{stress_response}', "101")
 
-    text_stim.text = f"You selected: {stress_response}\n\nContinuing..."
+    text_stim.text = f"Sie haben gewählt: {stress_response}\n\nWeiter..."
     text_stim.draw()
     win.flip()
     core.wait(1.0)
@@ -358,16 +358,16 @@ Press 1, 2, 3, 4, or 5"""
 
 
 def show_break_screen(win, text_stim, block_num, total_blocks):
-    text_stim.text = (f"Break Time!\n\nCompleted {block_num} of {total_blocks} blocks\n\n"
-                      "Take a moment to rest your eyes\n\nPress SPACEBAR when ready to continue")
+    text_stim.text = (f"Pause!\n\n{block_num} von {total_blocks} Blöcken abgeschlossen\n\n"
+                      "Nehmen Sie sich einen Moment Zeit, Ihre Augen zu entspannen\n\nDrücken Sie die LEERTASTE, um fortzufahren")
     text_stim.draw()
     win.flip()
     event.waitKeys(keyList=['space'])
 
 
 def show_relaxation_phase(win, forest_image, text_stim, tracker, to_master, ttl, rec, duration):
-    text_stim.text = ("Relaxation Break\n\nPlease relax and look at the calming forest scene\n\n"
-                      "The break will last 5 minutes\n\nPress SPACEBAR to begin")
+    text_stim.text = ("Entspannungspause\n\nBitte entspannen Sie sich und schauen Sie auf das Waldbild\n\n"
+                      "Die Pause dauert 5 Minuten\n\nDrücken Sie die LEERTASTE, um zu beginnen")
     text_stim.draw()
     win.flip()
     event.waitKeys(keyList=['space'])
@@ -382,7 +382,7 @@ def show_relaxation_phase(win, forest_image, text_stim, tracker, to_master, ttl,
     while relaxation_timer.getTime() < duration:
         forest_image.draw()
         time_left = duration - relaxation_timer.getTime()
-        text_stim.text  = f"Relax... {int(time_left)}s remaining"
+        text_stim.text  = f"Entspannen... noch {int(time_left)}s"
         text_stim.pos   = (0, -SCREEN_RES[1]/2 + 50)
         text_stim.height = 30
         text_stim.color  = 'white'
@@ -397,7 +397,7 @@ def show_relaxation_phase(win, forest_image, text_stim, tracker, to_master, ttl,
     ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
                           'relaxation_phase_end', "202")
 
-    text_stim.text   = "Relaxation complete\n\nPreparing for next task...\n\nPress SPACEBAR to continue"
+    text_stim.text   = "Entspannung abgeschlossen\n\nVorbereitung auf nächste Aufgabe...\n\nDrücken Sie die LEERTASTE, um fortzufahren"
     text_stim.pos    = (0, 0)
     text_stim.height = 40
     text_stim.draw()
@@ -421,21 +421,21 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
         response_params  = GONOGO_STRESS_RESPONSE
         iti_lo, iti_hi   = GONOGO_STRESS_ITI[0] - GONOGO_STRESS_ITI[1], \
                            GONOGO_STRESS_ITI[0] + GONOGO_STRESS_ITI[1]
-        condition_text   = "Respond accurately"
+        condition_text   = "Reagieren Sie genau"
     else:
         fixation_params  = GONOGO_NOSTRESS_FIXATION
         stimulus_params  = GONOGO_NOSTRESS_STIMULUS
         response_params  = GONOGO_NOSTRESS_RESPONSE
         iti_lo, iti_hi   = GONOGO_NOSTRESS_ITI_MIN, GONOGO_NOSTRESS_ITI_MAX
-        condition_text   = "Respond accurately"
+        condition_text   = "Reagieren Sie genau"
 
     if instructions_needed:
         instructions = (
-            f"Go/No-Go Task – {condition_text}\n\n"
-            "Press SPACEBAR when you see a BLUE filled circle (GO)\n"
-            "Do NOT press when you see an ORANGE hollow circle (NO-GO)\n\n"
-            "Take your time and respond accurately\n\n"
-            "Press SPACEBAR to begin"
+            f"Go/No-Go Aufgabe – {condition_text}\n\n"
+            "Drücken Sie die LEERTASTE, wenn Sie einen vollen Kreis sehen (GO)\n"
+            "Drücken Sie NICHT, wenn Sie einen hohlen Kreis sehen (NO-GO)\n\n"
+            "Reagieren Sie so genau wie möglich\n\n"
+            "Drücken Sie die LEERTASTE, um zu beginnen"
         )
         stimuli['text'].text = instructions
         stimuli['text'].draw()
@@ -524,14 +524,14 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
 
         if correct:
             if not is_stress:
-                stimuli['text'].text   = "✓ correct"
+                stimuli['text'].text   = "✓ richtig"
                 stimuli['text'].color  = 'green'
             else:
                 stimuli['text'].text   = " "
                 stimuli['text'].color  = ' '
             #pos_sound.play()
         else:
-            stimuli['text'].text   = "✗ incorrect"
+            stimuli['text'].text   = "✗ falsch"
             stimuli['text'].color  = 'red'
             #neg_sound.play()
 
@@ -582,22 +582,22 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
 
     if is_stress:
         array_dur_fn = lambda: SCANNING_STRESS_DURATION
-        condition_text = "Work quickly!"
+        condition_text = "Arbeiten Sie schnell!"
     else:
         array_dur_fn = lambda: jitter(*SCANNING_NOSTRESS_DURATION)
-        condition_text = "Take your time"
+        condition_text = "Nehmen Sie sich Zeit"
 
     scanning_spacing = int(SCREEN_RES[0] * 0.12)  # ~230px gap for 5x5 grid
 
     if instructions_needed:
         # --- Page 1: text instructions ---
         instructions = (
-            f"Visual Scanning Task – {condition_text}\n\n"
-            f"A 5×5 grid of shapes will appear.\n"
-            f"Decide if the TARGET SHAPE is present.\n\n"
-            f"Press  [{SCANNING_YES_KEY.upper()}]  = YES, target IS present\n"
-            f"Press  [{SCANNING_NO_KEY.upper()}]   = NO,  target is NOT present\n\n"
-            "Press SPACEBAR to see the target shape"
+            f"Visuelle Such-Aufgabe – {condition_text}\n\n"
+            f"Ein 5×5 Raster mit Formen wird erscheinen.\n"
+            f"Entscheiden Sie, ob die ZIELFORM vorhanden ist.\n\n"
+            f"Drücken Sie  [{SCANNING_YES_KEY.upper()}]  = JA, Zielform IST vorhanden\n"
+            f"Drücken Sie  [{SCANNING_NO_KEY.upper()}]   = NEIN, Zielform ist NICHT vorhanden\n\n"
+            "Drücken Sie die LEERTASTE, um die Zielform zu sehen"
         )
         stimuli['text'].text = instructions
         stimuli['text'].draw()
@@ -606,7 +606,7 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
 
         # --- Page 2: show the target shape with dot as a demonstration ---
         # Label above
-        label_top = visual.TextStim(win, text="This is the TARGET shape you are looking for:",
+        label_top = visual.TextStim(win, text="Dies ist die ZIELFORM, nach der Sie suchen:",
                                     height=38, pos=(0, 220), units='pix', color='white',
                                     wrapWidth=SCREEN_RES[0] - 200)
         label_top.draw()
@@ -624,12 +624,12 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
 
         # Note that dots also appear next to other shapes
         label_dot = visual.TextStim(win,
-                                    text="Note: a white dot may appear next to any shape,\nnot only the target.",
+                                    text="Hinweis: Ein weißer Punkt kann neben jeder Form erscheinen,\nnicht nur neben der Zielform.",
                                     height=30, pos=(0, -80), units='pix', color='lightgrey',
                                     wrapWidth=SCREEN_RES[0] - 300)
         label_dot.draw()
 
-        label_bottom = visual.TextStim(win, text="Press SPACEBAR to begin",
+        label_bottom = visual.TextStim(win, text="Drücken Sie die LEERTASTE, um zu beginnen",
                                        height=34, pos=(0, -200), units='pix', color='white')
         label_bottom.draw()
 
@@ -706,7 +706,7 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
                     d.draw()
 
             # Instruction reminder
-            stimuli['text'].text   = f"[{SCANNING_YES_KEY.upper()}] Present  |  [{SCANNING_NO_KEY.upper()}] Absent"
+            stimuli['text'].text   = f"[{SCANNING_YES_KEY.upper()}] Vorhanden  |  [{SCANNING_NO_KEY.upper()}] Nicht vorhanden"
             stimuli['text'].pos    = (0, -SCREEN_RES[1]/2 + 50)
             stimuli['text'].height = 30
             stimuli['text'].draw()
@@ -733,7 +733,7 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
 
         if correct:
             if not is_stress:
-                stimuli['text'].text   = "✓ correct"
+                stimuli['text'].text   = "✓ richtig"
                 stimuli['text'].color  = 'green'
             else:
                 stimuli['text'].text   = " "
@@ -741,10 +741,10 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
             #pos_sound.play()
         else:
             if timed_out:
-                stimuli['text'].text  = "⏱ too slow!"
+                stimuli['text'].text  = "⏱ zu langsam!"
                 stimuli['text'].color = 'orange'
             else:
-                stimuli['text'].text  = "✗ incorrect"
+                stimuli['text'].text  = "✗ falsch"
                 stimuli['text'].color = 'red'
             #neg_sound.play()
 
@@ -971,12 +971,12 @@ to_master.push_sample([f'experiment,task_order,{json.dumps(task_order)}'])
 
 # Welcome screen
 stimuli['text'].text = (
-    "Welcome to the Stress Experiment!\n\n"
-    "You will complete 2 Tasks:\n"
-    " - Go/No-Go task (respond to blue/orange circles)\n"
-    " - Visual Scanning task (spot the triangle)\n\n"
-    "You will be asked how stressed you are throughout.\n\n"
-    "Press SPACEBAR to begin"
+    "Willkommen zum Stress-Experiment!\n\n"
+    "Sie werden 2 Aufgaben absolvieren:\n"
+    " - Go/No-Go Aufgabe (auf Kreise reagieren)\n"
+    " - Visuelle Such-Aufgabe (Dreieck finden)\n\n"
+    "Sie werden zwischendurch nach Ihrem Stressniveau gefragt.\n\n"
+    "Drücken Sie die LEERTASTE, um zu beginnen"
 )
 stimuli['text'].draw()
 win.flip()
@@ -1036,7 +1036,7 @@ for block_name, probes in all_stress_probes.items():
 
 to_master.push_sample([f'experiment_complete,{json.dumps(summary)}'])
 
-stimuli['text'].text = "Experiment Complete!\n\nThank you for your participation!"
+stimuli['text'].text = "Experiment abgeschlossen!\n\nVielen Dank für Ihre Teilnahme!"
 stimuli['text'].draw()
 win.flip()
 core.wait(5.0)
