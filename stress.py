@@ -23,6 +23,8 @@ import random
 import string
 import socket
 import os
+import tkinter as tk
+from tkinter import ttk, messagebox
 
 
 # --- Argument parsing ---
@@ -161,11 +163,19 @@ if not dummy_mode:
         except Exception:
             filename = f"{base_filename}_{exp_num:02d}"
             break
-    settings.FILENAME = filename
-    pid = settings.FILENAME
+    default_pid = filename
 else:
     settings = None
-    pid = 'dummy_participant'
+    default_pid = 'dummy_participant'
+
+_gui = show_startup_gui(default_pid, dummy_mode)
+if not _gui['start']:
+    print("Experiment abgebrochen.")
+    raise SystemExit(0)
+
+pid = _gui['pid']
+if not dummy_mode:
+    settings.FILENAME = pid
 
 
 #%% Audio feedback sounds
@@ -189,6 +199,78 @@ def jitter(mean, range_val):
 
 def jitter_range(lo, hi):
     return random.uniform(lo, hi)
+
+
+def show_startup_gui(default_pid, is_dummy):
+    """Tkinter GUI for participant ID entry and optional LSL connection test."""
+    result = {'pid': default_pid, 'start': False}
+
+    root = tk.Tk()
+    root.title("Stress Experiment – Start")
+    root.geometry("440x230")
+    root.resizable(False, False)
+    root.attributes('-topmost', True)
+
+    frame = ttk.Frame(root, padding=20)
+    frame.pack(fill='both', expand=True)
+
+    ttk.Label(frame, text="Stress Experiment", font=('Helvetica', 14, 'bold')).grid(
+        row=0, column=0, columnspan=2, pady=(0, 15))
+
+    ttk.Label(frame, text="Participant ID:").grid(row=1, column=0, sticky='e', padx=(0, 8))
+    pid_var = tk.StringVar(value=default_pid)
+    pid_entry = ttk.Entry(frame, textvariable=pid_var, width=28)
+    pid_entry.grid(row=1, column=1, sticky='w')
+
+    status_var = tk.StringVar(value="")
+    status_label = ttk.Label(frame, textvariable=status_var, foreground='gray')
+    status_label.grid(row=2, column=0, columnspan=2, pady=8)
+
+    def test_lsl():
+        status_var.set("Suche LSL Master...")
+        status_label.config(foreground='gray')
+        root.update()
+        try:
+            import pylsl
+            streams = pylsl.resolve_byprop('type', 'Experiment_master', timeout=5.0)
+            if streams:
+                status_var.set(f"✓ LSL Master gefunden: {streams[0].name()}")
+                status_label.config(foreground='green')
+            else:
+                status_var.set("✗ Kein LSL Master gefunden")
+                status_label.config(foreground='red')
+        except Exception as e:
+            status_var.set(f"✗ Fehler: {e}")
+            status_label.config(foreground='red')
+
+    btn_frame = ttk.Frame(frame)
+    btn_frame.grid(row=3, column=0, columnspan=2, pady=(0, 0))
+
+    if not is_dummy:
+        ttk.Button(btn_frame, text="LSL testen", command=test_lsl).pack(side='left', padx=5)
+
+    def start():
+        pid_val = pid_var.get().strip()
+        if not pid_val:
+            messagebox.showwarning("Fehlende ID", "Bitte geben Sie eine Participant ID ein.")
+            return
+        result['pid'] = pid_val
+        result['start'] = True
+        root.destroy()
+
+    def cancel():
+        result['start'] = False
+        root.destroy()
+
+    ttk.Button(btn_frame, text="Start", command=start).pack(side='left', padx=5)
+    ttk.Button(btn_frame, text="Abbrechen", command=cancel).pack(side='left', padx=5)
+
+    root.protocol("WM_DELETE_WINDOW", cancel)
+    pid_entry.focus()
+    pid_entry.select_range(0, 'end')
+    root.mainloop()
+    return result
+
 
 def warm_up_bidirectional_comms(outlet, inlet):
     remote_conn_est = False
@@ -456,6 +538,10 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
                           f'block_start_{block_name}', "1")
 
     while block_timer.getTime() < block_duration:
+        # --- Quit check ---
+        if event.getKeys(['escape']):
+            return None, None
+
         # --- Stress probe ---
         current_time = block_timer.getTime()
         if current_time - last_probe_time >= STRESS_PROBE_INTERVAL:
@@ -494,6 +580,7 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
         stimulus_timer = core.Clock()
 
         # Display stimulus for stimulus_dur
+        _abort = False
         for frame in range(int(stimulus_dur * 60)):
             stimulus_obj.draw()
             win.flip()
@@ -503,20 +590,28 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
                 timestamp = ttl.get_time_stamp()
                 ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
                                       f'stimulus_{trial_type}', f"{trial_num}")
-            if response is None:
-                keys = event.getKeys(keyList=['space'], timeStamped=stimulus_timer)
-                if keys:
+            keys = event.getKeys(keyList=['space', 'escape'], timeStamped=stimulus_timer)
+            for k, t in keys:
+                if k == 'escape':
+                    _abort = True
+                elif response is None:
                     response = 'press'
-                    rt = keys[0][1]
+                    rt = t
+            if _abort:
+                break
+        if _abort:
+            return None, None
 
         # Extra response window (blank screen)
         for frame in range(int(response_extra * 60)):
             win.flip()
-            if response is None:
-                keys = event.getKeys(keyList=['space'], timeStamped=stimulus_timer)
-                if keys:
+            keys = event.getKeys(keyList=['space', 'escape'], timeStamped=stimulus_timer)
+            for k, t in keys:
+                if k == 'escape':
+                    return None, None
+                elif response is None:
                     response = 'press'
-                    rt = keys[0][1]
+                    rt = t
 
         # ---- FEEDBACK PHASE (no fixation during feedback) ----
         correct = ((trial_type == 'go'   and response == 'press') or
@@ -651,6 +746,10 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
                           f'block_start_{block_name}', "11")
 
     while block_timer.getTime() < block_duration:
+        # --- Quit check ---
+        if event.getKeys(['escape']):
+            return None, None
+
         # --- Stress probe ---
         current_time = block_timer.getTime()
         if current_time - last_probe_time >= STRESS_PROBE_INTERVAL:
@@ -713,11 +812,14 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
 
             win.flip()
 
-            keys = event.getKeys(keyList=[SCANNING_YES_KEY, SCANNING_NO_KEY],
+            keys = event.getKeys(keyList=[SCANNING_YES_KEY, SCANNING_NO_KEY, 'escape'],
                                  timeStamped=array_timer)
-            if keys:
-                user_response = keys[0][0]
-                rt            = keys[0][1]
+            for k, t in keys:
+                if k == 'escape':
+                    return None, None
+                elif user_response is None:
+                    user_response = k
+                    rt = t
 
         if user_response is None:
             timed_out = True
@@ -942,6 +1044,7 @@ rec = ttl.start_recording("stress_experiment",
                            screen_width=SCREEN_RES[0],
                            screen_height=SCREEN_RES[1])
 
+to_master.push_sample([f'participant_id,{pid}'])
 to_master.push_sample(['ready_to_go'])
 print("Waiting for start command...")
 if not dummy_mode:
@@ -983,6 +1086,43 @@ win.flip()
 event.waitKeys(keyList=['space'])
 
 
+#%% Quit handler (closure over all runtime objects)
+def do_quit():
+    """Send abort messages over LSL, stop recording, save data, and exit."""
+    print("\n[QUIT] Experiment abgebrochen.")
+    try:
+        tracker.send_message('experiment_aborted')
+    except Exception:
+        pass
+    try:
+        to_master.push_sample(['experiment_aborted'])
+    except Exception:
+        pass
+    try:
+        timestamp = ttl.get_time_stamp()
+        ttl.send_custom_event(rec['recording_id'], str(int(timestamp['timestamp'])),
+                              'experiment_aborted', "999")
+    except Exception:
+        pass
+    try:
+        sender.destroy('gaze')
+    except Exception:
+        pass
+    try:
+        tracker.stop_recording(gaze=True)
+        tracker.save_data()
+    except Exception:
+        pass
+    try:
+        ttl.stop_recording()
+        ttl.finalize_recording(rec['recording_id'])
+        ttl.disconnect()
+    except Exception:
+        pass
+    win.close()
+    core.quit()
+
+
 #%% Run blocks
 all_results      = {}
 all_stress_probes = {}
@@ -1001,6 +1141,9 @@ for block_idx, block in enumerate(blocks):
             win, stimuli, tracker, to_master, ttl, rec,
             block['stress'], BLOCK_DURATION, block['name'], instructions_needed
         )
+
+    if results is None:
+        do_quit()
 
     all_results[block['name']]       = results
     all_stress_probes[block['name']] = stress_probes
