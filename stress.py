@@ -145,62 +145,6 @@ SCANNING_TARGET_SHAPE     = 'triangle'   # the target shape participants look fo
 SCANNING_DISTRACTOR_SHAPES = [s for s in ALL_SHAPES if s != SCANNING_TARGET_SHAPE]
 
 
-#%% ET settings
-et_name      = 'Tobii Pro Spark'
-project_name = None
-
-if not dummy_mode:
-    settings = Titta.get_defaults(et_name)
-    base_filename = 'stress_exp'
-    exp_num = 1
-    while True:
-        try:
-            filename = f"{base_filename}_{exp_num:02d}"
-            exists = any(fname.startswith(filename) for fname in os.listdir('.'))
-            if not exists:
-                break
-            exp_num += 1
-        except Exception:
-            filename = f"{base_filename}_{exp_num:02d}"
-            break
-    default_pid = filename
-else:
-    settings = None
-    default_pid = 'dummy_participant'
-
-_gui = show_startup_gui(default_pid, dummy_mode)
-if not _gui['start']:
-    print("Experiment abgebrochen.")
-    raise SystemExit(0)
-
-pid = _gui['pid']
-if not dummy_mode:
-    settings.FILENAME = pid
-
-
-#%% Audio feedback sounds
-#def create_feedback_sounds():
-  #  """Create simple beep sounds for positive and negative feedback."""
-    #try:
-    #    pos_sound = sound.Sound(value=880, secs=0.15, stereo=True)  # high-pitched ding
-    #    neg_sound = sound.Sound(value=220, secs=0.3,  stereo=True)  # low buzz
-    #    return pos_sound, neg_sound
-    #except Exception as e:
-    #    print(f"[AUDIO] Could not create sounds: {e}")
-    #    class SilentSound:
-    #        def play(self): pass
-    #        def stop(self): pass
-    #    return SilentSound(), SilentSound()
-
-
-#%% Helper functions
-def jitter(mean, range_val):
-    return mean + random.uniform(-range_val, range_val)
-
-def jitter_range(lo, hi):
-    return random.uniform(lo, hi)
-
-
 def show_startup_gui(default_pid, is_dummy):
     """Tkinter GUI for participant ID entry and optional LSL connection test."""
     result = {'pid': default_pid, 'start': False}
@@ -270,6 +214,62 @@ def show_startup_gui(default_pid, is_dummy):
     pid_entry.select_range(0, 'end')
     root.mainloop()
     return result
+
+
+#%% ET settings
+et_name      = 'Tobii Pro Spark'
+project_name = None
+
+if not dummy_mode:
+    settings = Titta.get_defaults(et_name)
+    base_filename = 'stress_exp'
+    exp_num = 1
+    while True:
+        try:
+            filename = f"{base_filename}_{exp_num:02d}"
+            exists = any(fname.startswith(filename) for fname in os.listdir('.'))
+            if not exists:
+                break
+            exp_num += 1
+        except Exception:
+            filename = f"{base_filename}_{exp_num:02d}"
+            break
+    default_pid = filename
+else:
+    settings = None
+    default_pid = 'dummy_participant'
+
+_gui = show_startup_gui(default_pid, dummy_mode)
+if not _gui['start']:
+    print("Experiment abgebrochen.")
+    raise SystemExit(0)
+
+pid = _gui['pid']
+if not dummy_mode:
+    settings.FILENAME = pid
+
+
+#%% Audio feedback sounds
+#def create_feedback_sounds():
+  #  """Create simple beep sounds for positive and negative feedback."""
+    #try:
+    #    pos_sound = sound.Sound(value=880, secs=0.15, stereo=True)  # high-pitched ding
+    #    neg_sound = sound.Sound(value=220, secs=0.3,  stereo=True)  # low buzz
+    #    return pos_sound, neg_sound
+    #except Exception as e:
+    #    print(f"[AUDIO] Could not create sounds: {e}")
+    #    class SilentSound:
+    #        def play(self): pass
+    #        def stop(self): pass
+    #    return SilentSound(), SilentSound()
+
+
+#%% Helper functions
+def jitter(mean, range_val):
+    return mean + random.uniform(-range_val, range_val)
+
+def jitter_range(lo, hi):
+    return random.uniform(lo, hi)
 
 
 def warm_up_bidirectional_comms(outlet, inlet):
