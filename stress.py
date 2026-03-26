@@ -28,7 +28,7 @@ from tkinter import ttk, messagebox
 
 
 # --- Argument parsing ---
-parser = argparse.ArgumentParser(description='Stress Experiment')
+parser = argparse.ArgumentParser(description='Experiment')
 parser.add_argument('--dummy', action='store_true', help='Run in dummy mode (no eyetracker/LSL)')
 parser.add_argument('--first-task', choices=['gonogo', 'scanning'], help='Choose which task comes first')
 args, unknown = parser.parse_known_args()
@@ -150,7 +150,7 @@ def show_startup_gui(default_pid, is_dummy):
     result = {'pid': default_pid, 'start': False}
 
     root = tk.Tk()
-    root.title("Stress Experiment – Start")
+    root.title("Experiment – Start")
     root.geometry("440x230")
     root.resizable(False, False)
     root.attributes('-topmost', True)
@@ -158,7 +158,7 @@ def show_startup_gui(default_pid, is_dummy):
     frame = ttk.Frame(root, padding=20)
     frame.pack(fill='both', expand=True)
 
-    ttk.Label(frame, text="Stress Experiment", font=('Helvetica', 14, 'bold')).grid(
+    ttk.Label(frame, text="Experiment", font=('Helvetica', 14, 'bold')).grid(
         row=0, column=0, columnspan=2, pady=(0, 15))
 
     ttk.Label(frame, text="Participant ID:").grid(row=1, column=0, sticky='e', padx=(0, 8))
@@ -696,17 +696,34 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
 
     if instructions_needed:
         # --- Page 1: text instructions ---
+        if is_stress:
+            search_hint = ""
+            chosen_hint = "none"
+        else:
+            _hints = [
+                "Suchtipp: Suchen Sie zeilenweise von links nach rechts.",
+                "Suchtipp: Suchen Sie zeilenweise von rechts nach links.",
+                "Suchtipp: Suchen Sie spaltenweise von oben nach unten.",
+                "Suchtipp: Suchen Sie spaltenweise von unten nach oben.",
+                "Suchtipp: Beginnen Sie in der Mitte und arbeiten Sie sich nach außen vor.",
+                "Suchtipp: Beginnen Sie an den Ecken und arbeiten Sie sich zur Mitte vor.",
+            ]
+            chosen_hint = random.choice(_hints)
+            search_hint = chosen_hint + "\n\n"
         instructions = (
             f"Visuelle Such-Aufgabe – {condition_text}\n\n"
             f"Ein 5×5 Raster mit Formen wird erscheinen.\n"
             f"Entscheiden Sie, ob die ZIELFORM vorhanden ist.\n\n"
             f"Drücken Sie  [{SCANNING_YES_KEY.upper()}]  = JA, Zielform IST vorhanden\n"
             f"Drücken Sie  [{SCANNING_NO_KEY.upper()}]   = NEIN, Zielform ist NICHT vorhanden\n\n"
+            f"{search_hint}"
             "Drücken Sie die LEERTASTE, um die Zielform zu sehen"
         )
         stimuli['text'].text = instructions
         stimuli['text'].draw()
         win.flip()
+        tracker.send_message(f'search_hint_{block_name},{chosen_hint}')
+        to_master.push_sample([f'event,search_hint,{block_name},{chosen_hint}'])
         event.waitKeys(keyList=['space'])
 
         # --- Page 2: show the target shape with dot as a demonstration ---
