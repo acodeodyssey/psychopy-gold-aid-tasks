@@ -1,0 +1,51 @@
+# ── Display ────────────────────────────────────────────────────────────────
+MY_MONITOR   = 'testMonitor'
+FULLSCREEN   = True
+SCREEN_RES   = [1920, 1080]
+SCREEN_WIDTH = 54   # cm
+VIEWING_DIST = 60   # cm
+
+ET_NAME = 'Tobii Pro Spark'
+
+# ── Timing (real-mode defaults; call apply_dummy_timings() to override) ────
+FEEDBACK_DURATION     = 1.0
+BLOCK_DURATION        = 600   # 10 minutes
+STRESS_PROBE_INTERVAL = 120   # every 2 minutes
+RELAXATION_DURATION   = 300   # 5 minutes
+
+# ── Go/No-Go ───────────────────────────────────────────────────────────────
+GONOGO_GO_PROPORTION = 0.7
+GONOGO_CROSS_SIZE    = 100
+GONOGO_CROSS_WIDTH   = 20
+GONOGO_GO_COLOR      = 'white'
+
+GONOGO_STRESS_FIXATION   = (0.6, 0.1)   # mean ± range
+GONOGO_STRESS_STIMULUS   = (0.3, 0.2)
+GONOGO_STRESS_RESPONSE   = (0.4, 0.1)
+GONOGO_STRESS_ITI        = (0.2, 0.1)
+
+GONOGO_NOSTRESS_FIXATION = (0.5, 0.1)
+GONOGO_NOSTRESS_STIMULUS = (1.5, 0.3)
+GONOGO_NOSTRESS_RESPONSE = (0.9, 0.3)
+GONOGO_NOSTRESS_ITI_MIN  = 0.6
+GONOGO_NOSTRESS_ITI_MAX  = 0.9
+
+# ── Visual Scanning ────────────────────────────────────────────────────────
+SCANNING_GRID_SIZE          = (5, 5)
+SCANNING_FIGURE_SIZE        = 80
+SCANNING_YES_KEY            = 'y'
+SCANNING_NO_KEY             = 'n'
+SCANNING_TARGET_PROBABILITY = 0.5
+SCANNING_STRESS_DURATION    = 3.0
+SCANNING_NOSTRESS_DURATION  = (6.5, 1.5)   # mean ± range
+SCANNING_TARGET_SHAPE       = 'triangle'
+ALL_SHAPES                  = ['circle', 'triangle', 'square', 'diamond', 'pentagon', 'hexagon']
+SCANNING_DISTRACTOR_SHAPES  = [s for s in ALL_SHAPES if s != SCANNING_TARGET_SHAPE]
+
+
+def apply_dummy_timings():
+    """Shorten durations so the experiment can be tested quickly."""
+    import stress_experiment.config as cfg
+    cfg.BLOCK_DURATION        = 60
+    cfg.STRESS_PROBE_INTERVAL = 30
+    cfg.RELAXATION_DURATION   = 10

@@ -32,6 +32,24 @@ All events are sent via three channels:
 
 **`block_name`** format: `gonogo_stress` or `gonogo_nostress`
 
+### Stored trial data (Go/No-Go)
+
+The following fields are recorded per trial in the results dictionary:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `trial` | int | Trial index within the block (0-based) |
+| `type` | str | `go` or `nogo` |
+| `response` | str | `press` or `none` |
+| `rt` | float | Reaction time in seconds from stimulus onset; `NaN` if no response |
+| `correct` | bool | Whether the response was correct |
+| `trial_onset` | float | Time (s) from block start when the trial began (fixation onset) |
+| `fixation_dur` | float | Actual jittered fixation duration (s) |
+| `stimulus_dur` | float | Actual jittered stimulus display duration (s) |
+| `response_window` | float | Actual jittered extra response window after stimulus offset (s) |
+| `iti_dur` | float | Actual jittered inter-trial interval duration (s) |
+| `feedback_dur` | float | Feedback display duration (s); constant = `FEEDBACK_DURATION` |
+
 ---
 
 ## Visual Scanning Task
@@ -39,13 +57,30 @@ All events are sent via three channels:
 | Event | LSL | Titta | ProLab Code | Description |
 |-------|-----|-------|:-----------:|-------------|
 | Block start | `event,block_start,{block_name}` | `block_start_{block_name}` | **11** | Start of a scanning block |
-| Search hint | `event,search_hint,{block_name},{hint}` | `search_hint_{block_name},{hint}` | — | Search strategy hint shown to participant (no-stress only); `hint` = full hint text or `none` |
-| Array start | — | `array_start_{block_name}_array_{n}_target_{present}` | — | Shape array displayed; `present` = `True`/`False` |
-| Array end | `event,array_end,{block_name},{n},{response},{correct}` | `array_end_{block_name}_array_{n}_resp_{response}_correct_{correct}` | **11** | Array trial finished; `response` = `y`/`n`/`none`, `correct` = `True`/`False` |
+| Search hint | `event,search_hint,{block_name},{hint}` | `search_hint_{block_name},{hint}` | — | Search strategy hint shown at block start (no-stress only); `hint` = full hint text or `none` |
+| Array start | `event,array_start,{block_name},{n},{target_present}` | `array_start_{block_name}_array_{n}_target_{present}` | **11** | Shape array displayed; `present` = `True`/`False` |
+| Array end | `event,array_end,{block_name},{n},{response},{correct}` | `array_end_{block_name}_array_{n}_resp_{response}_correct_{correct}` | — | Array trial finished; `response` = `y`/`n`/`none`, `correct` = `True`/`False` |
 | Block end | `event,block_end,{block_name}` | `block_end_{block_name}` | — | End of a scanning block (normal finish) |
 | Block aborted | `event,block_aborted,{block_name}` | `block_aborted_{block_name}` | — | Block interrupted via Escape key |
 
 **`block_name`** format: `scanning_stress` or `scanning_nostress`
+
+### Stored trial data (Visual Scanning)
+
+The following fields are recorded per array in the results dictionary:
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `array` | int | Array index within the block (0-based) |
+| `target_present` | bool | Whether the target shape was present in the array |
+| `response` | str | `y` (yes), `n` (no), or `none` (timed out) |
+| `correct` | bool | Whether the response was correct |
+| `rt` | float | Reaction time in seconds from array onset; equals `array_duration` if timed out |
+| `timed_out` | bool | Whether the participant failed to respond within the time limit |
+| `array_onset` | float | Time (s) from block start when the array appeared (after fixation) |
+| `array_duration` | float | Actual maximum display duration for this array (s); jittered in no-stress |
+| `fixation_dur` | float | Pre-array fixation duration (s); always 0.5 s |
+| `feedback_dur` | float | Feedback display duration (s); constant = `FEEDBACK_DURATION` |
 
 ---
 
@@ -57,6 +92,14 @@ All events are sent via three channels:
 | Probe response | `event,stress_probe_response,{rating},{rt:.3f}` | `stress_probe_response_{rating}_rt_{rt:.3f}` | **101** | Participant's rating (1–5) and reaction time in seconds |
 
 Probes appear every 2 minutes (120 s) within each block, or every 30 s in dummy mode.
+
+### Stored probe data
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `time` | float | Time (s) from block start when the probe was triggered |
+| `response` | int | Rating given by participant (1–5) |
+| `rt` | float | Reaction time in seconds from probe onset |
 
 ---
 
@@ -84,7 +127,7 @@ Probes appear every 2 minutes (120 s) within each block, or every 30 s in dummy 
 |:----:|---------|
 | 1 | Go/No-Go block start |
 | `{n}` | Go/No-Go stimulus (trial number as code) |
-| 11 | Scanning block start / array end |
+| 11 | Scanning block start / array start |
 | 101 | Arousal probe response |
 | 201 | Relaxation phase start |
 | 202 | Relaxation phase end |

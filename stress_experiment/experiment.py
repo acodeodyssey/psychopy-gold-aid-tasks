@@ -1,0 +1,312 @@
+import os
+import json
+import socket
+import random
+import numpy as np
+from psychopy import visual, monitors, core, event
+
+import stress_experiment.config as cfg
+from stress_experiment.utils import warm_up_bidirectional_comms, wait_for_message
+from stress_experiment.stimuli import FixationCross
+from stress_experiment.hardware import (DummyTracker, DummyTTL, DummyLSL,
+                                        DummySender, EventSender, show_startup_gui)
+from stress_experiment.blocks import GoNoGoBlock, ScanningBlock
+
+
+class Experiment:
+
+    def __init__(self, dummy_mode, first_task=None):
+        self.dummy_mode  = dummy_mode
+        self.first_task  = first_task
+        self.pid         = None
+        self.tracker     = None
+        self.sender      = None
+        self.sender_gaze = None
+        self.win         = None
+        self.stimuli     = {}
+        self.rec         = None
+        self._ttl        = None
+        self._settings   = None
+
+    # ── Setup ──────────────────────────────────────────────────────────────
+    def setup(self):
+        self._init_pid()
+        to_master, from_master = self._connect_lsl()
+        self.tracker, et_address = self._connect_tracker(to_master, from_master)
+        self._ttl, participant_info = self._connect_prolab()
+        self._build_window()
+        self._calibrate(to_master)
+        self._start_recording(et_address, participant_info, to_master, from_master)
+
+    def _init_pid(self):
+        if not self.dummy_mode:
+            from titta import Titta
+            settings  = Titta.get_defaults(cfg.ET_NAME)
+            base, num = 'stress_exp', 1
+            while any(f.startswith(f"{base}_{num:02d}") for f in os.listdir('.')):
+                num += 1
+            default_pid       = f"{base}_{num:02d}"
+            self._settings    = settings
+        else:
+            default_pid    = 'dummy_participant'
+            self._settings = None
+
+        gui = show_startup_gui(default_pid, self.dummy_mode)
+        if not gui['start']:
+            raise SystemExit(0)
+
+        self.pid = gui['pid']
+        if not self.dummy_mode:
+            self._settings.FILENAME = self.pid
+
+    def _connect_lsl(self):
+        if not self.dummy_mode:
+            import pylsl
+            print("Looking for LSL master...")
+            streams = pylsl.resolve_byprop('type', 'Experiment_master', timeout=10.0)
+            if not streams:
+                raise RuntimeError('No LSL master found on the network')
+            from_master = pylsl.StreamInlet(streams[0])
+            info        = pylsl.StreamInfo('Stress_Experiment', 'Tobii_client', 1,
+                                           pylsl.IRREGULAR_RATE, pylsl.cf_string,
+                                           f'{socket.gethostname()}_{cfg.ET_NAME}')
+            to_master   = pylsl.StreamOutlet(info, 1)
+            print("Establishing LSL connection...")
+            warm_up_bidirectional_comms(to_master, from_master)
+        else:
+            to_master   = DummyLSL()
+            from_master = DummyLSL()
+        return to_master, from_master
+
+    def _connect_tracker(self, to_master, from_master):
+        if not self.dummy_mode:
+            from titta import Titta
+            print("Connecting to eye tracker...")
+            tracker    = Titta.Connect(self._settings)
+            tracker.init()
+            et_address = tracker.buffer.address
+            wait_for_message('get_eye_tracker', from_master)
+            to_master.push_sample([f'eye_tracker,{tracker.buffer.serial_number},{et_address}'])
+            print(f"Connected: {tracker.buffer.serial_number}")
+        else:
+            tracker    = DummyTracker()
+            et_address = 'DUMMY_ADDR'
+        return tracker, et_address
+
+    def _connect_prolab(self):
+        if not self.dummy_mode:
+            from titta.TalkToProLab import TalkToProLab
+            print("Connecting to Tobii Pro Lab...")
+            ttl = TalkToProLab(project_name=None, dummy_mode=False)
+        else:
+            ttl = DummyTTL()
+        return ttl, ttl.add_participant(self.pid)
+
+    def _build_window(self):
+        mon = monitors.Monitor(cfg.MY_MONITOR)
+        mon.setWidth(cfg.SCREEN_WIDTH)
+        mon.setDistance(cfg.VIEWING_DIST)
+        mon.setSizePix(cfg.SCREEN_RES)
+
+        self.win = visual.Window(monitor=cfg.MY_MONITOR, fullscr=cfg.FULLSCREEN,
+                                 screen=1, size=cfg.SCREEN_RES, units='pix',
+                                 multiSample=True, numSamples=4, checkTiming=False)
+        self.stimuli = {
+            'fixation':    FixationCross(self.win),
+            'go_circle':   visual.Circle(self.win, radius=cfg.GONOGO_CROSS_SIZE / 2,
+                                         fillColor=cfg.GONOGO_GO_COLOR,
+                                         lineColor=cfg.GONOGO_GO_COLOR, units='pix'),
+            'nogo_circle': visual.Circle(self.win, radius=cfg.GONOGO_CROSS_SIZE / 2,
+                                         fillColor=None, lineColor='white',
+                                         lineWidth=cfg.GONOGO_CROSS_WIDTH, units='pix'),
+            'text':        visual.TextStim(self.win, height=40, units='pix',
+                                           wrapWidth=cfg.SCREEN_RES[0] - 200),
+        }
+        try:
+            self.forest_image = visual.ImageStim(self.win, image='forest.jpg',
+                                                  units='norm', size=(2, 2))
+        except Exception:
+            rect        = visual.Rect(self.win, width=cfg.SCREEN_RES[0],
+                                      height=cfg.SCREEN_RES[1], fillColor='darkgreen', units='pix')
+            placeholder = visual.TextStim(self.win,
+                                          text='Forest Scene\n(Calming Nature Image)',
+                                          height=60, color='white')
+            orig_draw   = rect.draw
+            def _draw(): orig_draw(); placeholder.draw()
+            rect.draw         = _draw
+            self.forest_image = rect
+
+    def _calibrate(self, to_master):
+        print("Starting calibration...")
+        self.tracker.calibrate(self.win)
+        self.win.flip()
+        dev_L, dev_R = self.tracker.deviations[0] if self.tracker.deviations else (np.nan, np.nan)
+        to_master.push_sample([f'calibration_done,{dev_L:.2f},{dev_R:.2f}'])
+        print(f"Calibration complete. L={dev_L:.2f}, R={dev_R:.2f}")
+
+    def _start_recording(self, et_address, participant_info, to_master, from_master):
+        print("Starting eye tracker recording...")
+        self.tracker.start_recording(gaze=True)
+
+        if not self.dummy_mode:
+            import TittaLSLPy_v2 as TittaLSLPy
+            self.sender_gaze = TittaLSLPy.Sender(et_address)
+            self.sender_gaze.create('gaze')
+        else:
+            self.sender_gaze = DummySender()
+
+        state = self._ttl.get_state()
+        assert state['state'] == 'ready', f"Pro Lab not ready: {state['state']}"
+
+        self.rec    = self._ttl.start_recording("experiment", participant_info['participant_id'],
+                                                 screen_width=cfg.SCREEN_RES[0],
+                                                 screen_height=cfg.SCREEN_RES[1])
+        self.sender = EventSender(self.tracker, to_master, self._ttl, self.rec)
+
+        self.sender.push(f'participant_id,{self.pid}')
+        self.sender.push('ready_to_go')
+        print("Waiting for start command...")
+        if not self.dummy_mode:
+            wait_for_message('start_exp', from_master)
+        print("Starting experiment...")
+
+    # ── Run ────────────────────────────────────────────────────────────────
+    def run(self):
+        task_order = self._make_task_order()
+        blocks     = self._make_blocks(task_order)
+
+        self.sender.push(f'experiment,block_order,{json.dumps([b["name"] for b in blocks])}')
+        self.sender.push(f'experiment,task_order,{json.dumps(task_order)}')
+
+        self.stimuli['text'].text = (
+            "Willkommen zum Experiment!\n\n"
+            "Sie werden 2 Aufgaben absolvieren:\n"
+            " - Go/No-Go Aufgabe (auf Kreise reagieren)\n"
+            " - Visuelle Such-Aufgabe (Dreieck finden)\n\n"
+            "Sie werden zwischendurch einige Fragen gestellt.\n\n"
+            "Drücken Sie die LEERTASTE, um zu beginnen"
+        )
+        self.stimuli['text'].draw()
+        self.win.flip()
+        event.waitKeys(keyList=['space'])
+
+        all_results, all_probes = {}, {}
+
+        for idx, block in enumerate(blocks):
+            print(f"\nStarting block {idx + 1}/4: {block['name']}")
+            cls             = GoNoGoBlock if block['task'] == 'gonogo' else ScanningBlock
+            results, probes = cls(self.win, self.stimuli, self.sender,
+                                  block['stress'], block['name']).run(cfg.BLOCK_DURATION, idx % 2 == 0)
+            if results is None:
+                self.quit(aborted=True)
+
+            all_results[block['name']] = results
+            all_probes[block['name']]  = probes
+
+            if idx == 1:
+                self._show_relaxation()
+
+        self._finish(all_results, all_probes)
+
+    def _make_task_order(self):
+        if self.first_task:
+            return ['gonogo', 'scanning'] if self.first_task == 'gonogo' else ['scanning', 'gonogo']
+        order = ['gonogo', 'scanning']
+        random.shuffle(order)
+        return order
+
+    def _make_blocks(self, task_order):
+        blocks = []
+        for task in task_order:
+            conditions = [True, False]
+            random.shuffle(conditions)
+            for is_stress in conditions:
+                name = f"{task}_{'stress' if is_stress else 'nostress'}"
+                blocks.append({'task': task, 'stress': is_stress, 'name': name})
+        return blocks
+
+    # ── Phases ─────────────────────────────────────────────────────────────
+    def _show_relaxation(self):
+        self.stimuli['text'].text = (
+            "Entspannungspause\n\n"
+            "Bitte entspannen Sie sich und schauen Sie auf das Waldbild\n\n"
+            "Die Pause dauert 5 Minuten\n\n"
+            "Drücken Sie die LEERTASTE, um zu beginnen"
+        )
+        self.stimuli['text'].draw()
+        self.win.flip()
+        event.waitKeys(keyList=['space'])
+
+        self.sender.send(lsl='event,relaxation_phase_start', titta='relaxation_phase_start',
+                         prolab_label='relaxation_phase_start', prolab_code='201')
+
+        timer = core.Clock()
+        while timer.getTime() < cfg.RELAXATION_DURATION:
+            self.forest_image.draw()
+            self.stimuli['text'].text   = f"Entspannen... noch {int(cfg.RELAXATION_DURATION - timer.getTime())}s"
+            self.stimuli['text'].pos    = (0, -cfg.SCREEN_RES[1] / 2 + 50)
+            self.stimuli['text'].height = 30
+            self.stimuli['text'].color  = 'white'
+            self.stimuli['text'].draw()
+            self.win.flip()
+            if 'escape' in event.getKeys(['escape']):
+                break
+
+        self.sender.send(lsl='event,relaxation_phase_end', titta='relaxation_phase_end',
+                         prolab_label='relaxation_phase_end', prolab_code='202')
+
+        self.stimuli['text'].text   = "Entspannung abgeschlossen\n\nVorbereitung auf nächste Aufgabe...\n\nDrücken Sie die LEERTASTE, um fortzufahren"
+        self.stimuli['text'].pos    = (0, 0)
+        self.stimuli['text'].height = 40
+        self.stimuli['text'].draw()
+        self.win.flip()
+        event.waitKeys(keyList=['space'])
+
+    def _finish(self, all_results, all_probes):
+        print("\n=== Experiment Summary ===")
+        summary = {}
+        for name, res in all_results.items():
+            if 'gonogo' in name:
+                acc     = np.mean(res['correct']) * 100 if res['correct'] else 0
+                rts     = [r for r in res['rt'] if not np.isnan(r)]
+                mean_rt = np.mean(rts) if rts else np.nan
+                summary[name] = {'accuracy': acc, 'mean_rt': mean_rt}
+                print(f"{name}: Accuracy={acc:.1f}%, RT={mean_rt:.3f}s")
+            else:
+                acc     = np.mean(res['correct']) * 100 if res['correct'] else 0
+                mean_rt = np.mean(res['rt']) if res['rt'] else np.nan
+                n_to    = sum(res['timed_out'])
+                summary[name] = {'accuracy': acc, 'mean_rt': mean_rt, 'timeouts': n_to}
+                print(f"{name}: Accuracy={acc:.1f}%, RT={mean_rt:.3f}s, Timeouts={n_to}")
+        for name, p in all_probes.items():
+            if p['response']:
+                print(f"{name} mean arousal: {np.mean(p['response']):.2f}")
+
+        self.sender.push(f'experiment_complete,{json.dumps(summary)}')
+        self.stimuli['text'].text = "Experiment abgeschlossen!\n\nVielen Dank für Ihre Teilnahme!"
+        self.stimuli['text'].draw()
+        self.win.flip()
+        core.wait(5.0)
+        self.quit(aborted=False)
+
+    # ── Quit ───────────────────────────────────────────────────────────────
+    def quit(self, aborted=True):
+        print("\n[QUIT] Experiment beendet.")
+        if aborted:
+            try:
+                self.sender.send(lsl='experiment_aborted', titta='experiment_aborted',
+                                 prolab_label='experiment_aborted', prolab_code='999')
+            except Exception:
+                pass
+        for fn in [
+            lambda: self.sender_gaze.destroy('gaze'),
+            lambda: (self.tracker.stop_recording(gaze=True), self.tracker.save_data()),
+            lambda: (self._ttl.stop_recording(),
+                     self._ttl.finalize_recording(self.rec['recording_id']),
+                     self._ttl.disconnect()),
+        ]:
+            try: fn()
+            except Exception: pass
+        if self.win:
+            self.win.close()
+        core.quit()
