@@ -497,6 +497,11 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
 
     #pos_sound, neg_sound = sounds
 
+    def _abort():
+        tracker.send_message(f'block_aborted_{block_name}')
+        to_master.push_sample([f'event,block_aborted,{block_name}'])
+        return None, None
+
     if is_stress:
         fixation_params  = GONOGO_STRESS_FIXATION
         stimulus_params  = GONOGO_STRESS_STIMULUS
@@ -540,7 +545,7 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
     while block_timer.getTime() < block_duration:
         # --- Quit check ---
         if event.getKeys(['escape']):
-            return None, None
+            return _abort()
 
         # --- Stress probe ---
         current_time = block_timer.getTime()
@@ -580,7 +585,7 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
         stimulus_timer = core.Clock()
 
         # Display stimulus for stimulus_dur
-        _abort = False
+        _esc = False
         for frame in range(int(stimulus_dur * 60)):
             stimulus_obj.draw()
             win.flip()
@@ -593,14 +598,14 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
             keys = event.getKeys(keyList=['space', 'escape'], timeStamped=stimulus_timer)
             for k, t in keys:
                 if k == 'escape':
-                    _abort = True
+                    _esc = True
                 elif response is None:
                     response = 'press'
                     rt = t
-            if _abort:
+            if _esc:
                 break
-        if _abort:
-            return None, None
+        if _esc:
+            return _abort()
 
         # Extra response window (blank screen)
         for frame in range(int(response_extra * 60)):
@@ -608,7 +613,7 @@ def run_gonogo_block(win, stimuli, tracker, to_master, ttl, rec,
             keys = event.getKeys(keyList=['space', 'escape'], timeStamped=stimulus_timer)
             for k, t in keys:
                 if k == 'escape':
-                    return None, None
+                    return _abort()
                 elif response is None:
                     response = 'press'
                     rt = t
@@ -674,6 +679,11 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
     """Run one block of visual scanning task (geometric shapes, yes/no response)."""
 
     #pos_sound, neg_sound = sounds
+
+    def _abort():
+        tracker.send_message(f'block_aborted_{block_name}')
+        to_master.push_sample([f'event,block_aborted,{block_name}'])
+        return None, None
 
     if is_stress:
         array_dur_fn = lambda: SCANNING_STRESS_DURATION
@@ -748,7 +758,7 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
     while block_timer.getTime() < block_duration:
         # --- Quit check ---
         if event.getKeys(['escape']):
-            return None, None
+            return _abort()
 
         # --- Stress probe ---
         current_time = block_timer.getTime()
@@ -816,7 +826,7 @@ def run_visual_scanning_block(win, stimuli,  tracker, to_master, ttl, rec,
                                  timeStamped=array_timer)
             for k, t in keys:
                 if k == 'escape':
-                    return None, None
+                    return _abort()
                 elif user_response is None:
                     user_response = k
                     rt = t
