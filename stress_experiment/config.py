@@ -49,3 +49,10 @@ def apply_dummy_timings():
     cfg.BLOCK_DURATION        = 60
     cfg.STRESS_PROBE_INTERVAL = 30
     cfg.RELAXATION_DURATION   = 10
+
+def apply_short_timings():
+    """3-minute blocks for a quick real-hardware run."""
+    import stress_experiment.config as cfg
+    cfg.BLOCK_DURATION        = 180
+    cfg.STRESS_PROBE_INTERVAL = 60
+    cfg.RELAXATION_DURATION   = 60
