@@ -140,7 +140,10 @@ class Experiment:
         print("Starting calibration...")
         self.tracker.calibrate(self.win)
         self.win.flip()
-        dev_L, dev_R = self.tracker.deviations[0] if self.tracker.deviations else (np.nan, np.nan)
+        if self.tracker.deviations:
+            dev_L, dev_R = self.tracker.deviations[0][0], self.tracker.deviations[0][1]
+        else:
+            dev_L, dev_R = np.nan, np.nan
         to_master.push_sample([f'calibration_done,{dev_L:.2f},{dev_R:.2f}'])
         print(f"Calibration complete. L={dev_L:.2f}, R={dev_R:.2f}")
 

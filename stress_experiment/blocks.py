@@ -210,11 +210,8 @@ class ScanningBlock(Block):
 
     SEARCH_HINTS = [
         "Suchtipp: Suchen Sie zeilenweise von links nach rechts.",
-        "Suchtipp: Suchen Sie zeilenweise von rechts nach links.",
         "Suchtipp: Suchen Sie spaltenweise von oben nach unten.",
-        "Suchtipp: Suchen Sie spaltenweise von unten nach oben.",
-        "Suchtipp: Beginnen Sie in der Mitte und arbeiten Sie sich nach außen vor.",
-        "Suchtipp: Beginnen Sie an den Ecken und arbeiten Sie sich zur Mitte vor.",
+        "",
     ]
 
     def run(self, block_duration, instructions_needed):
@@ -313,7 +310,7 @@ class ScanningBlock(Block):
                 for d in dot_stims:
                     if d is not None: d.draw()
                 self.stimuli['text'].text   = f"[{cfg.SCANNING_YES_KEY.upper()}] Vorhanden  |  [{cfg.SCANNING_NO_KEY.upper()}] Nicht vorhanden"
-                self.stimuli['text'].pos    = (0, -cfg.SCREEN_RES[1] / 2 + 50)
+                self.stimuli['text'].pos    = (0, -cfg.SCREEN_RES[1] / 2 + 30)
                 self.stimuli['text'].height = 30
                 self.stimuli['text'].draw()
                 self.win.flip()
