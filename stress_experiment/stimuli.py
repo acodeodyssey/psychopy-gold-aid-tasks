@@ -69,8 +69,17 @@ def generate_shape_array(win, grid_size, target_shape, distractor_shapes,
         y = start_y - (k // n_cols) * spacing
         stim_list.append(make_shape(win, shape_name, pos=(x, y),
                                     size=figure_size, color='white'))
-        if (k == target_idx) or (random.random() < 0.5):
-            side = random.choice([-1, 1])
+        if k == target_idx:
+            # Target: dot always on the right
+            dot_list.append(visual.Circle(win, radius=DOT_RADIUS,
+                                          fillColor='white', lineColor='white',
+                                          pos=(x + DOT_OFFSET, y), units='pix'))
+        elif random.random() < 0.5:
+            # Distractors: triangles may only get a dot on the left; others random
+            if shape_name == target_shape:
+                side = -1  # left only — right side is reserved for the true target
+            else:
+                side = random.choice([-1, 1])
             dot_list.append(visual.Circle(win, radius=DOT_RADIUS,
                                           fillColor='white', lineColor='white',
                                           pos=(x + side * DOT_OFFSET, y), units='pix'))

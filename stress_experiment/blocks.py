@@ -231,7 +231,7 @@ class ScanningBlock(Block):
             self.stimuli['text'].text = (
                 f"Visuelle Such-Aufgabe – {cond}\n\n"
                 f"Ein 5×5 Raster mit Formen wird erscheinen.\n"
-                f"Entscheiden Sie, ob die ZIELFORM vorhanden ist.\n\n"
+                f"Suchen Sie nach einem Dreieck mit einem Punkt RECHTS daneben.\n\n"
                 f"Drücken Sie  [{cfg.SCANNING_YES_KEY.upper()}]  = JA, Zielform IST vorhanden\n"
                 f"Drücken Sie  [{cfg.SCANNING_NO_KEY.upper()}]   = NEIN, Zielform ist NICHT vorhanden\n\n"
                 f"{hint_line}"
@@ -244,7 +244,7 @@ class ScanningBlock(Block):
             event.waitKeys(keyList=['space'])
 
             # Page 2: target shape demo
-            visual.TextStim(self.win, text="Dies ist die ZIELFORM, nach der Sie suchen:",
+            visual.TextStim(self.win, text="Dies ist die ZIELFORM: Dreieck mit Punkt rechts daneben:",
                             height=38, pos=(0, 220), units='pix', color='white',
                             wrapWidth=cfg.SCREEN_RES[0] - 200).draw()
             make_shape(self.win, cfg.SCANNING_TARGET_SHAPE, pos=(0, 60),
@@ -253,7 +253,7 @@ class ScanningBlock(Block):
             visual.Circle(self.win, radius=9, fillColor='white', lineColor='white',
                           pos=(dot_offset, 60), units='pix').draw()
             visual.TextStim(self.win,
-                            text="Hinweis: Ein weißer Punkt kann neben jeder Form erscheinen,\nnicht nur neben der Zielform.",
+                            text="Hinweis: Punkte können auch links neben anderen Formen erscheinen –\nnur Dreieck + Punkt RECHTS ist das Ziel.",
                             height=30, pos=(0, -80), units='pix', color='lightgrey',
                             wrapWidth=cfg.SCREEN_RES[0] - 300).draw()
             visual.TextStim(self.win, text="Drücken Sie die LEERTASTE, um zu beginnen",

@@ -40,7 +40,7 @@ SCANNING_STRESS_DURATION    = 3.0
 SCANNING_NOSTRESS_DURATION  = (6.5, 1.5)   # mean ± range
 SCANNING_TARGET_SHAPE       = 'triangle'
 ALL_SHAPES                  = ['circle', 'triangle', 'square', 'diamond', 'pentagon', 'hexagon']
-SCANNING_DISTRACTOR_SHAPES  = [s for s in ALL_SHAPES if s != SCANNING_TARGET_SHAPE]
+SCANNING_DISTRACTOR_SHAPES  = ALL_SHAPES  # triangles allowed as distractors (dot will be on left or absent)
 
 
 def apply_dummy_timings():
