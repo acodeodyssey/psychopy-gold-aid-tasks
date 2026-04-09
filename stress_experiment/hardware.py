@@ -51,15 +51,16 @@ class EventSender:
         self.ttl       = ttl
         self.rec       = rec
 
-    def send(self, lsl=None, titta=None, prolab_label=None, prolab_code=None):
+    def send(self, lsl=None, titta=None, prolab_label=None, prolab_code=None, prolab_ts=None):
         if titta:
             self.tracker.send_message(titta)
         if lsl:
             self.to_master.push_sample([lsl])
         if prolab_label and prolab_code:
-            ts = self.ttl.get_time_stamp()
+            if prolab_ts is None:
+                prolab_ts = int(self.ttl.get_time_stamp()['timestamp'])
             self.ttl.send_custom_event(self.rec['recording_id'],
-                                       str(int(ts['timestamp'])),
+                                       str(prolab_ts),
                                        prolab_label, prolab_code)
 
     def push(self, msg):

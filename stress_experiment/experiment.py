@@ -241,7 +241,7 @@ class Experiment:
         event.waitKeys(keyList=['space'])
 
         self.sender.send(lsl='event,relaxation_phase_start', titta='relaxation_phase_start',
-                         prolab_label='relaxation_phase_start', prolab_code='201')
+                         prolab_label='relaxation_phase_start', prolab_code='400')
 
         timer = core.Clock()
         while timer.getTime() < cfg.RELAXATION_DURATION:
@@ -256,7 +256,7 @@ class Experiment:
                 break
 
         self.sender.send(lsl='event,relaxation_phase_end', titta='relaxation_phase_end',
-                         prolab_label='relaxation_phase_end', prolab_code='202')
+                         prolab_label='relaxation_phase_end', prolab_code='401')
 
         self.stimuli['text'].text   = "Entspannung abgeschlossen\n\nVorbereitung auf nächste Aufgabe...\n\nDrücken Sie die LEERTASTE, um fortzufahren"
         self.stimuli['text'].pos    = (0, 0)

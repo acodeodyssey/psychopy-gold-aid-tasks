@@ -19,8 +19,11 @@ class Block:
         self.name      = block_name
 
     def _abort(self):
+        abort_code = '13' if 'gonogo' in self.name else '23'
         self.sender.send(lsl=f'event,block_aborted,{self.name}',
-                         titta=f'block_aborted_{self.name}')
+                         titta=f'block_aborted_{self.name}',
+                         prolab_label=f'block_aborted_{self.name}',
+                         prolab_code=abort_code)
         return None, None
 
     def _show_probe(self):
@@ -33,7 +36,8 @@ class Block:
         self.stimuli['text'].draw()
         self.win.flip()
 
-        self.sender.send(lsl='event,stress_probe_on', titta='stress_probe_on')
+        self.sender.send(lsl='event,stress_probe_on', titta='stress_probe_on',
+                         prolab_label='stress_probe_on', prolab_code='300')
         t_probe = int(self.sender.ttl.get_time_stamp()['timestamp'])
 
         event.clearEvents()
@@ -48,7 +52,7 @@ class Block:
         self.sender.tracker.send_message(f'stress_probe_response_{rating}_rt_{rt:.3f}')
         self.sender.to_master.push_sample([f'event,stress_probe_response,{rating},{rt:.3f}'])
         self.sender.ttl.send_custom_event(self.sender.rec['recording_id'], str(t_probe),
-                                          f'stress_probe_response_{rating}', "101")
+                                          f'stress_probe_response_{rating}', str(300 + rating))
 
         self.stimuli['text'].text = f"Sie haben gewählt: {rating}\n\nWeiter..."
         self.stimuli['text'].draw()
@@ -103,7 +107,8 @@ class GoNoGoBlock(Block):
 
         self.sender.send(lsl=f'event,block_start,{self.name}',
                          titta=f'block_start_{self.name}',
-                         prolab_label=f'block_start_{self.name}', prolab_code='1')
+                         prolab_label=f'block_start_{self.name}',
+                         prolab_code='10' if self.is_stress else '11')
 
         block_timer     = core.Clock()
         last_probe_time = 0
@@ -131,12 +136,17 @@ class GoNoGoBlock(Block):
                 self.stimuli['fixation'].draw()
                 self.win.flip()
                 if frame == 0:
-                    self.sender.send(titta=f'fixation_on_{self.name}_trial_{trial_num}')
+                    self.sender.send(
+                        lsl=f'event,fixation_on,{self.name},trial_{trial_num}',
+                        titta=f'fixation_on_{self.name}_trial_{trial_num}',
+                        prolab_label=f'fixation_on_{self.name}',
+                        prolab_code='110' if self.is_stress else '111')
 
             # Stimulus
             stim_obj = self.stimuli['go_circle'] if trial_type == 'go' else self.stimuli['nogo_circle']
             event.clearEvents()
             response, rt = None, None
+            t_response   = None
             stim_clock   = core.Clock()
             _esc = False
 
@@ -144,13 +154,17 @@ class GoNoGoBlock(Block):
                 stim_obj.draw()
                 self.win.flip()
                 if frame == 0:
+                    stim_code = ('120' if trial_type == 'go' else '121') if self.is_stress \
+                               else ('122' if trial_type == 'go' else '123')
                     self.sender.send(
                         lsl=f'event,stimulus,{self.name},{trial_num},{trial_type}',
                         titta=f'stimulus_{trial_type}_{self.name}_trial_{trial_num}',
-                        prolab_label=f'stimulus_{trial_type}', prolab_code=str(trial_num))
+                        prolab_label=f'stimulus_{trial_type}', prolab_code=stim_code)
                 for k, t in event.getKeys(keyList=['space', 'escape'], timeStamped=stim_clock):
                     if k == 'escape':      _esc = True
-                    elif response is None: response, rt = 'press', t
+                    elif response is None:
+                        response, rt = 'press', t
+                        t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
                 if _esc:
                     break
             if _esc:
@@ -161,11 +175,20 @@ class GoNoGoBlock(Block):
                 self.win.flip()
                 for k, t in event.getKeys(keyList=['space', 'escape'], timeStamped=stim_clock):
                     if k == 'escape':      return self._abort()
-                    elif response is None: response, rt = 'press', t
+                    elif response is None:
+                        response, rt = 'press', t
+                        t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
 
             # Feedback
             correct = (trial_type == 'go'   and response == 'press') or \
                       (trial_type == 'nogo' and response is None)
+
+            self.sender.send(
+                lsl=f'event,response,{self.name},{trial_num},{"correct" if correct else "incorrect"}',
+                titta=f'response_{"correct" if correct else "incorrect"}_{self.name}_trial_{trial_num}',
+                prolab_label='response_correct' if correct else 'response_incorrect',
+                prolab_code='130' if correct else '131',
+                prolab_ts=t_response)
 
             if correct and not self.is_stress:
                 self.stimuli['text'].text, self.stimuli['text'].color = "✓ richtig", 'green'
@@ -195,13 +218,20 @@ class GoNoGoBlock(Block):
             results['feedback_dur'].append(cfg.FEEDBACK_DURATION)
 
             # ITI
-            for _ in range(int(iti_dur * 60)):
+            for iti_frame in range(int(iti_dur * 60)):
                 self.stimuli['fixation'].draw()
                 self.win.flip()
+                if iti_frame == 0:
+                    self.sender.send(
+                        lsl=f'event,iti_fixation_on,{self.name},trial_{trial_num}',
+                        titta=f'iti_fixation_on_{self.name}_trial_{trial_num}',
+                        prolab_label=f'iti_fixation_on_{self.name}',
+                        prolab_code='140' if self.is_stress else '141')
 
             trial_num += 1
 
-        self.sender.send(lsl=f'event,block_end,{self.name}', titta=f'block_end_{self.name}')
+        self.sender.send(lsl=f'event,block_end,{self.name}', titta=f'block_end_{self.name}',
+                         prolab_label=f'block_end_{self.name}', prolab_code='12')
         return results, probes
 
 
@@ -268,7 +298,8 @@ class ScanningBlock(Block):
 
         self.sender.send(lsl=f'event,block_start,{self.name}',
                          titta=f'block_start_{self.name}',
-                         prolab_label=f'block_start_{self.name}', prolab_code='11')
+                         prolab_label=f'block_start_{self.name}',
+                         prolab_code='20' if self.is_stress else '21')
 
         block_timer     = core.Clock()
         last_probe_time = 0
@@ -284,26 +315,36 @@ class ScanningBlock(Block):
             if block_timer.getTime() + array_duration + cfg.FEEDBACK_DURATION > block_duration:
                 break
 
-            array_onset    = block_timer.getTime()
             target_present = random.random() < cfg.SCANNING_TARGET_PROBABILITY
             shape_stims, dot_stims, _ = generate_shape_array(
                 self.win, cfg.SCANNING_GRID_SIZE, cfg.SCANNING_TARGET_SHAPE,
                 cfg.SCANNING_DISTRACTOR_SHAPES, target_present, cfg.SCANNING_FIGURE_SIZE, spacing)
 
             # Fixation
-            for _ in range(int(0.5 * 60)):
+            for fix_frame in range(int(0.5 * 60)):
                 self.stimuli['fixation'].draw()
                 self.win.flip()
+                if fix_frame == 0:
+                    self.sender.send(
+                        lsl=f'event,fixation_on,{self.name},array_{array_num}',
+                        titta=f'fixation_on_{self.name}_array_{array_num}',
+                        prolab_label=f'fixation_on_{self.name}',
+                        prolab_code='210' if self.is_stress else '211')
 
+            array_onset = block_timer.getTime()
+            array_code = ('220' if target_present else '221') if self.is_stress \
+                        else ('222' if target_present else '223')
             self.sender.send(
                 lsl=f'event,array_start,{self.name},{array_num},{target_present}',
                 titta=f'array_start_{self.name}_array_{array_num}_target_{target_present}',
-                prolab_label=f'array_{array_num}', prolab_code='11')
+                prolab_label=f'array_start_target_{str(target_present).lower()}',
+                prolab_code=array_code)
 
             event.clearEvents()
-            array_timer           = core.Clock()
-            user_response, rt     = None, None
-            timed_out             = False
+            array_timer                = core.Clock()
+            user_response, rt          = None, None
+            t_response                 = None
+            timed_out                  = False
 
             while array_timer.getTime() < array_duration and user_response is None:
                 for s in shape_stims: s.draw()
@@ -319,13 +360,32 @@ class ScanningBlock(Block):
                         keyList=[cfg.SCANNING_YES_KEY, cfg.SCANNING_NO_KEY, 'escape'],
                         timeStamped=array_timer):
                     if k == 'escape':           return self._abort()
-                    elif user_response is None: user_response, rt = k, t
+                    elif user_response is None:
+                        user_response, rt = k, t
+                        t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
 
             if user_response is None:
                 timed_out, rt = True, array_duration
 
             correct = (user_response == cfg.SCANNING_YES_KEY and     target_present) or \
                       (user_response == cfg.SCANNING_NO_KEY  and not target_present)
+
+            if timed_out:
+                resp_label, resp_code = 'response_timeout', '232'
+            elif correct:
+                resp_label, resp_code = 'response_correct', '230'
+            else:
+                resp_label, resp_code = 'response_incorrect', '231'
+            self.sender.send(
+                lsl=f'event,response,{self.name},{array_num},{"timeout" if timed_out else "correct" if correct else "incorrect"}',
+                titta=f'{resp_label}_{self.name}_array_{array_num}',
+                prolab_label=resp_label, prolab_code=resp_code,
+                prolab_ts=t_response)
+
+            self.sender.send(
+                lsl=f'event,array_end,{self.name},{array_num},{user_response},{correct}',
+                titta=f'array_end_{self.name}_array_{array_num}_resp_{user_response}_correct_{correct}',
+                prolab_label=f'array_end_{self.name}', prolab_code='224')
 
             if correct and not self.is_stress:
                 self.stimuli['text'].text, self.stimuli['text'].color = "✓ richtig", 'green'
@@ -345,10 +405,6 @@ class ScanningBlock(Block):
             self.stimuli['text'].height = 40
             self.stimuli['text'].pos    = (0, 0)
 
-            self.sender.send(
-                lsl=f'event,array_end,{self.name},{array_num},{user_response},{correct}',
-                titta=f'array_end_{self.name}_array_{array_num}_resp_{user_response}_correct_{correct}')
-
             results['array'].append(array_num)
             results['target_present'].append(target_present)
             results['response'].append(user_response or 'none')
@@ -360,11 +416,18 @@ class ScanningBlock(Block):
             results['fixation_dur'].append(0.5)
             results['feedback_dur'].append(cfg.FEEDBACK_DURATION)
 
-            array_num += 1
-
-            for _ in range(int(0.5 * 60)):
+            for post_frame in range(int(0.5 * 60)):
                 self.stimuli['fixation'].draw()
                 self.win.flip()
+                if post_frame == 0:
+                    self.sender.send(
+                        lsl=f'event,iti_fixation_on,{self.name},post_array_{array_num}',
+                        titta=f'iti_fixation_on_{self.name}_post_array_{array_num}',
+                        prolab_label=f'iti_fixation_on_{self.name}',
+                        prolab_code='240' if self.is_stress else '241')
 
-        self.sender.send(lsl=f'event,block_end,{self.name}', titta=f'block_end_{self.name}')
+            array_num += 1
+
+        self.sender.send(lsl=f'event,block_end,{self.name}', titta=f'block_end_{self.name}',
+                         prolab_label=f'block_end_{self.name}', prolab_code='22')
         return results, probes
