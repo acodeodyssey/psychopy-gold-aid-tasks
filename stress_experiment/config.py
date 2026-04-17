@@ -7,6 +7,12 @@ VIEWING_DIST = 60   # cm
 
 ET_NAME = 'Tobii Pro Spark'
 
+# ── Screen Recording ────────────────────────────────────────────────────────
+# mss monitor index: 1 = primary monitor, 2 = secondary monitor.
+# PsychoPy uses screen=1 (0-based), which corresponds to mss monitor index 2.
+SCREEN_RECORDER_MONITOR = 2
+SCREEN_RECORDER_FPS     = 60
+
 # ── Timing (real-mode defaults; call apply_dummy_timings() to override) ────
 FEEDBACK_DURATION     = 1.0
 BLOCK_DURATION        = 600   # 10 minutes

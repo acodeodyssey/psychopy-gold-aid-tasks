@@ -9,7 +9,8 @@ import stress_experiment.config as cfg
 from stress_experiment.utils import warm_up_bidirectional_comms, wait_for_message
 from stress_experiment.stimuli import FixationCross
 from stress_experiment.hardware import (DummyTracker, DummyTTL, DummyLSL,
-                                        DummySender, EventSender, show_startup_gui)
+                                        DummySender, EventSender, ScreenRecorder,
+                                        show_startup_gui)
 from stress_experiment.blocks import GoNoGoBlock, ScanningBlock
 
 
@@ -23,10 +24,11 @@ class Experiment:
         self.sender      = None
         self.sender_gaze = None
         self.win         = None
-        self.stimuli     = {}
-        self.rec         = None
-        self._ttl        = None
-        self._settings   = None
+        self.stimuli          = {}
+        self.rec              = None
+        self._ttl             = None
+        self._settings        = None
+        self._screen_recorder = None
 
     # ── Setup ──────────────────────────────────────────────────────────────
     def setup(self):
@@ -166,6 +168,14 @@ class Experiment:
                                                  screen_height=cfg.SCREEN_RES[1])
         self.sender = EventSender(self.tracker, to_master, self._ttl, self.rec)
 
+        if not self.dummy_mode:
+            self._screen_recorder = ScreenRecorder(
+                output_path=f'{self.pid}_screen.mp4',
+                fps=cfg.SCREEN_RECORDER_FPS,
+                monitor_index=cfg.SCREEN_RECORDER_MONITOR,
+            )
+            self._screen_recorder.start()
+
         self.sender.push(f'participant_id,{self.pid}')
         self.sender.push('ready_to_go')
         print("Waiting for start command...")
@@ -303,9 +313,12 @@ class Experiment:
                 pass
         for fn in [
             lambda: self.sender_gaze.destroy('gaze'),
+            lambda: self._screen_recorder.stop() if self._screen_recorder else None,
             lambda: (self.tracker.stop_recording(gaze=True), self.tracker.save_data()),
-            lambda: (self._ttl.stop_recording(),
-                     self._ttl.finalize_recording(self.rec['recording_id']),
+            lambda: self._ttl.stop_recording(),
+            lambda: self._ttl.upload_media('screen_recording',
+                                           f'{self.pid}_screen.mp4') if self._screen_recorder else None,
+            lambda: (self._ttl.finalize_recording(self.rec['recording_id']),
                      self._ttl.disconnect()),
         ]:
             try: fn()

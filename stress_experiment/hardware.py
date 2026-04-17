@@ -1,3 +1,5 @@
+import threading
+import time
 import tkinter as tk
 from tkinter import ttk, messagebox
 
@@ -39,6 +41,59 @@ class DummyLSL:
 class DummySender:
     def create(self, w):  print(f"[DUMMY] Create stream: {w}")
     def destroy(self, w): print(f"[DUMMY] Destroy stream: {w}")
+
+
+# ── ScreenRecorder ─────────────────────────────────────────────────────────
+class ScreenRecorder:
+    """Captures a monitor at a fixed frame rate in a background thread.
+
+    Uses the Windows DXGI Desktop Duplication API via mss, which reads
+    directly from the GPU framebuffer without touching PsychoPy's render loop.
+    mss and opencv-python must be installed: pip install mss opencv-python
+    """
+
+    def __init__(self, output_path, fps=60, monitor_index=2):
+        self.output_path   = output_path
+        self.fps           = fps
+        self.monitor_index = monitor_index
+        self._stop         = threading.Event()
+        self._thread       = None
+
+    def start(self):
+        self._stop.clear()
+        self._thread = threading.Thread(target=self._record, daemon=True)
+        self._thread.start()
+        print(f"[RECORDER] Started — {self.fps} fps, monitor {self.monitor_index} → {self.output_path}")
+
+    def stop(self):
+        print("[RECORDER] Stopping...")
+        self._stop.set()
+        if self._thread:
+            self._thread.join()
+        print("[RECORDER] Stopped.")
+
+    def _record(self):
+        import mss
+        import cv2
+        import numpy as np
+        with mss.mss() as sct:
+            mon    = sct.monitors[self.monitor_index]
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            out    = cv2.VideoWriter(
+                self.output_path, fourcc, self.fps,
+                (mon['width'], mon['height'])
+            )
+            interval   = 1.0 / self.fps
+            next_frame = time.perf_counter()
+            while not self._stop.is_set():
+                now = time.perf_counter()
+                if now >= next_frame:
+                    frame = np.array(sct.grab(mon))
+                    out.write(cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR))
+                    next_frame += interval
+                else:
+                    time.sleep(0.001)
+            out.release()
 
 
 # ── EventSender ────────────────────────────────────────────────────────────
