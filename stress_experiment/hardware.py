@@ -1,3 +1,5 @@
+import ctypes
+import ctypes.wintypes
 import subprocess
 import threading
 import time
@@ -62,13 +64,40 @@ class ScreenRecorder:
         self.monitor_index = monitor_index
         self._proc         = None
 
+    @staticmethod
+    def _monitor_geometry(index):
+        """Return (x, y, w, h) for the given 1-based monitor index (mss convention)."""
+        rects = []
+
+        class RECT(ctypes.Structure):
+            _fields_ = [('left', ctypes.c_long), ('top', ctypes.c_long),
+                        ('right', ctypes.c_long), ('bottom', ctypes.c_long)]
+
+        EnumProc = ctypes.WINFUNCTYPE(
+            ctypes.c_bool,
+            ctypes.wintypes.HMONITOR, ctypes.wintypes.HDC,
+            ctypes.POINTER(RECT), ctypes.wintypes.LPARAM,
+        )
+
+        def _cb(*args):
+            r = args[2].contents  # lpRect is the third argument
+            rects.append((r.left, r.top, r.right - r.left, r.bottom - r.top))
+            return True
+
+        ctypes.windll.user32.EnumDisplayMonitors(None, None, EnumProc(_cb), 0)
+        return rects[index - 1]  # index 1 = primary, 2 = secondary, …
+
     def start(self):
+        x, y, w, h = self._monitor_geometry(self.monitor_index)
         encoder = self._pick_encoder()
         preset  = 'fast' if encoder != 'libx264' else 'ultrafast'
         cmd = [
             'ffmpeg', '-y',
             '-f', 'gdigrab',
             '-framerate', str(self.fps),
+            '-offset_x', str(x),
+            '-offset_y', str(y),
+            '-video_size', f'{w}x{h}',
             '-i', 'desktop',
             '-c:v', encoder,
             '-preset', preset,
