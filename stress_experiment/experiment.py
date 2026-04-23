@@ -29,6 +29,7 @@ class Experiment:
         self._ttl             = None
         self._settings        = None
         self._screen_recorder = None
+        self._rec_start_ts    = None
 
     # ── Setup ──────────────────────────────────────────────────────────────
     def setup(self):
@@ -166,6 +167,7 @@ class Experiment:
         self.rec    = self._ttl.start_recording("experiment", participant_info['participant_id'],
                                                  screen_width=cfg.SCREEN_RES[0],
                                                  screen_height=cfg.SCREEN_RES[1])
+        self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
         self.sender = EventSender(self.tracker, to_master, self._ttl, self.rec)
 
         if not self.dummy_mode:
@@ -312,6 +314,11 @@ class Experiment:
                                  prolab_label='experiment_aborted', prolab_code='999')
             except Exception:
                 pass
+        rec_end_ts = None
+        try:
+            rec_end_ts = int(self._ttl.get_time_stamp()['timestamp'])
+        except Exception:
+            pass
         for fn in [
             lambda: self.sender_gaze.destroy('gaze'),
             lambda: self._screen_recorder.stop() if self._screen_recorder else None,
@@ -323,10 +330,19 @@ class Experiment:
         if self._screen_recorder:
             try:
                 result = self._ttl.upload_media(f'{self.pid}_screen.mp4', 'video')
-                print(f"[QUIT] Screen recording uploaded successfully (media_id={result.get('media_id')}, "
+                media_id = result.get('media_id')
+                print(f"[QUIT] Screen recording uploaded successfully (media_id={media_id}, "
                       f"md5={result.get('md5_checksum')})")
+                if media_id and self._rec_start_ts and rec_end_ts:
+                    self._ttl.send_stimulus_event(
+                        recording_id=self.rec['recording_id'],
+                        start_timestamp=str(self._rec_start_ts),
+                        media_id=media_id,
+                        end_timestamp=str(rec_end_ts),
+                    )
+                    print("[QUIT] Stimulus event sent — screen recording linked to recording timeline.")
             except Exception as e:
-                print(f"[QUIT] WARNING: Screen recording upload failed: {e}")
+                print(f"[QUIT] WARNING: Screen recording upload/link failed: {e}")
         try:
             self._ttl.finalize_recording(self.rec['recording_id'])
             self._ttl.disconnect()
