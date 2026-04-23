@@ -45,7 +45,7 @@ class Experiment:
         if not self.dummy_mode:
             from titta import Titta
             settings  = Titta.get_defaults(cfg.ET_NAME)
-            base, num = 'stress_exp', 1
+            base, num = 'exp', 1
             while any(f.startswith(f"{base}_{num:02d}") for f in os.listdir('.')):
                 num += 1
             default_pid       = f"{base}_{num:02d}"
@@ -141,6 +141,15 @@ class Experiment:
 
     def _calibrate(self, to_master):
         print("Starting calibration...")
+        self.stimuli['text'].text = (
+            "Gleich werden wir Ihre Augenbewegungen kalibrieren.\n\n"
+            "Bitte folgen Sie den Punkten auf dem Bildschirm\n"
+            "mit Ihren Augen, ohne den Kopf zu bewegen.\n\n"
+            "Bitte warten Sie einen Moment."
+        )
+        self.stimuli['text'].draw()
+        self.win.flip()
+        core.wait(3.0)
         self.tracker.calibrate(self.win)
         self.win.flip()
         if self.tracker.deviations:
@@ -185,6 +194,10 @@ class Experiment:
         if not self.dummy_mode:
             wait_for_message('start_exp', from_master)
         print("Starting experiment...")
+        self.stimuli['text'].text = "Gleich geht es los!"
+        self.stimuli['text'].draw()
+        self.win.flip()
+        core.wait(2.0)
 
     # ── Run ────────────────────────────────────────────────────────────────
     def run(self):

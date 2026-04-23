@@ -191,11 +191,11 @@ class GoNoGoBlock(Block):
                 prolab_ts=t_response)
 
             if correct and not self.is_stress:
-                self.stimuli['text'].text, self.stimuli['text'].color = "✓ richtig", 'green'
+                self.stimuli['text'].text, self.stimuli['text'].color = "✓ Richtig", 'green'
             elif correct:
                 self.stimuli['text'].text, self.stimuli['text'].color = " ", ' '
             else:
-                self.stimuli['text'].text, self.stimuli['text'].color = "✗ falsch", 'red'
+                self.stimuli['text'].text, self.stimuli['text'].color = "✗ Falsch", 'red'
 
             self.stimuli['text'].pos    = (0, 0)
             self.stimuli['text'].height = 80
@@ -388,13 +388,13 @@ class ScanningBlock(Block):
                 prolab_label=f'array_end_{self.name}', prolab_code='224')
 
             if correct and not self.is_stress:
-                self.stimuli['text'].text, self.stimuli['text'].color = "✓ richtig", 'green'
+                self.stimuli['text'].text, self.stimuli['text'].color = "✓ Richtig", 'green'
             elif correct:
                 self.stimuli['text'].text, self.stimuli['text'].color = " ", ' '
             elif timed_out:
                 self.stimuli['text'].text, self.stimuli['text'].color = "⏱ zu langsam!", 'orange'
             else:
-                self.stimuli['text'].text, self.stimuli['text'].color = "✗ falsch", 'red'
+                self.stimuli['text'].text, self.stimuli['text'].color = "✗ Falsch", 'red'
 
             self.stimuli['text'].pos    = (0, 0)
             self.stimuli['text'].height = 70
