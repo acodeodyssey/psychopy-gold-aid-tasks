@@ -10,7 +10,7 @@ from stress_experiment.utils import warm_up_bidirectional_comms, wait_for_messag
 from stress_experiment.stimuli import FixationCross
 from stress_experiment.hardware import (DummyTracker, DummyTTL, DummyLSL,
                                         DummySender, EventSender, ScreenRecorder,
-                                        show_startup_gui)
+                                        psychopy_window_rect, show_startup_gui)
 from stress_experiment.blocks import GoNoGoBlock, ScanningBlock
 
 
@@ -169,10 +169,11 @@ class Experiment:
         self.sender = EventSender(self.tracker, to_master, self._ttl, self.rec)
 
         if not self.dummy_mode:
+            x, y, w, h = psychopy_window_rect(self.win)
             self._screen_recorder = ScreenRecorder(
                 output_path=f'{self.pid}_screen.mp4',
                 fps=cfg.SCREEN_RECORDER_FPS,
-                monitor_index=cfg.SCREEN_RECORDER_MONITOR,
+                offset_x=x, offset_y=y, width=w, height=h,
             )
             self._screen_recorder.start()
 
