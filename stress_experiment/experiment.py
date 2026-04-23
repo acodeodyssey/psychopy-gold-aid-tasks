@@ -316,8 +316,6 @@ class Experiment:
             lambda: self._screen_recorder.stop() if self._screen_recorder else None,
             lambda: (self.tracker.stop_recording(gaze=True), self.tracker.save_data()),
             lambda: self._ttl.stop_recording(),
-            lambda: (self._ttl.finalize_recording(self.rec['recording_id']),
-                     self._ttl.disconnect()),
         ]:
             try: fn()
             except Exception: pass
@@ -328,6 +326,11 @@ class Experiment:
                       f"md5={result.get('md5_checksum')})")
             except Exception as e:
                 print(f"[QUIT] WARNING: Screen recording upload failed: {e}")
+        try:
+            self._ttl.finalize_recording(self.rec['recording_id'])
+            self._ttl.disconnect()
+        except Exception:
+            pass
         if self.win:
             self.win.close()
         core.quit()
