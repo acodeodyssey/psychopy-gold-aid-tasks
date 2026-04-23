@@ -25,8 +25,9 @@ class DummyTTL:
     def start_recording(self, *a, **kw):   return {'recording_id': 'dummy_rec'}
     def send_custom_event(self, *a, **kw): print(f"[DUMMY] Event: {a}")
     def stop_recording(self):              print("[DUMMY] Stop recording")
-    def upload_media(self, name, mtype):   print(f"[DUMMY] Upload media: {name} ({mtype})"); return {'media_id': 'dummy_id', 'md5_checksum': 'dummy_md5', 'status_code': 0}
-    def finalize_recording(self, r):       print(f"[DUMMY] Finalize {r}")
+    def upload_media(self, name, mtype):        print(f"[DUMMY] Upload media: {name} ({mtype})"); return {'media_id': 'dummy_id', 'md5_checksum': 'dummy_md5', 'status_code': 0}
+    def send_stimulus_event(self, **kw):        print(f"[DUMMY] Stimulus event: {kw}")
+    def finalize_recording(self, r):           print(f"[DUMMY] Finalize {r}")
     def disconnect(self):                  print("[DUMMY] Disconnect")
     def get_time_stamp(self):
         return {'timestamp': int(time.time() * 1000)}
