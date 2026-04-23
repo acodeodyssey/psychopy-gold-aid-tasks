@@ -44,8 +44,18 @@ class DummySender:
 
 
 # ── ScreenRecorder ─────────────────────────────────────────────────────────
+def psychopy_window_rect(win):
+    """Return (x, y, w, h) of a PsychoPy window in virtual-desktop pixel coordinates.
+
+    Uses pyglet's get_location() — already a PsychoPy dependency, no ctypes needed.
+    """
+    x, y = win.winHandle.get_location()
+    w, h = win.winHandle.width, win.winHandle.height
+    return x, y, w, h
+
+
 class ScreenRecorder:
-    """Captures the desktop via FFmpeg gdigrab with GPU-accelerated encoding.
+    """Captures a screen region via FFmpeg gdigrab with GPU-accelerated encoding.
 
     Runs entirely outside Python (subprocess), so it does not compete with
     PsychoPy for the GIL and can sustain 60 fps at full resolution.
@@ -56,43 +66,25 @@ class ScreenRecorder:
 
     _ENCODERS = ['h264_nvenc', 'h264_qsv', 'h264_amf']
 
-    def __init__(self, output_path, fps=60, monitor_index=2):
-        self.output_path   = output_path
-        self.fps           = fps
-        self.monitor_index = monitor_index
-        self._proc         = None
-
-    @staticmethod
-    def _monitor_geometry(index):
-        """Return (x, y, w, h) for the given 1-based monitor index (mss convention)."""
-        ps = (
-            'Add-Type -AssemblyName System.Windows.Forms; '
-            '$s = [System.Windows.Forms.Screen]::AllScreens; '
-            # primary first, then the rest — matches mss index ordering
-            '$ordered = @($s | Where-Object Primary) + @($s | Where-Object { -not $_.Primary }); '
-            '$ordered | ForEach-Object { '
-            '  "$($_.Bounds.X) $($_.Bounds.Y) $($_.Bounds.Width) $($_.Bounds.Height)" }'
-        )
-        result = subprocess.run(
-            ['powershell', '-NoProfile', '-Command', ps],
-            capture_output=True, text=True,
-            creationflags=subprocess.CREATE_NO_WINDOW,
-        )
-        lines = [l.strip() for l in result.stdout.splitlines() if l.strip()]
-        x, y, w, h = map(int, lines[index - 1].split())
-        return x, y, w, h
+    def __init__(self, output_path, fps, offset_x, offset_y, width, height):
+        self.output_path = output_path
+        self.fps         = fps
+        self.offset_x    = offset_x
+        self.offset_y    = offset_y
+        self.width       = width
+        self.height      = height
+        self._proc       = None
 
     def start(self):
-        x, y, w, h = self._monitor_geometry(self.monitor_index)
         encoder = self._pick_encoder()
         preset  = 'fast' if encoder != 'libx264' else 'ultrafast'
         cmd = [
             'ffmpeg', '-y',
             '-f', 'gdigrab',
             '-framerate', str(self.fps),
-            '-offset_x', str(x),
-            '-offset_y', str(y),
-            '-video_size', f'{w}x{h}',
+            '-offset_x', str(self.offset_x),
+            '-offset_y', str(self.offset_y),
+            '-video_size', f'{self.width}x{self.height}',
             '-i', 'desktop',
             '-c:v', encoder,
             '-preset', preset,
@@ -105,7 +97,8 @@ class ScreenRecorder:
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        print(f"[RECORDER] Started — {self.fps} fps, encoder={encoder} → {self.output_path}")
+        print(f"[RECORDER] Started — {self.fps} fps, encoder={encoder}, "
+              f"region=({self.offset_x},{self.offset_y} {self.width}x{self.height}) → {self.output_path}")
 
     def stop(self):
         if not self._proc:
