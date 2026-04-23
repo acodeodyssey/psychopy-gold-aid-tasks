@@ -186,19 +186,20 @@ class GoNoGoBlock(Block):
                     elif response is None:
                         response, rt = 'press', t
                         t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
-                if _esc:
+                if _esc or response is not None:
                     break
             if _esc:
                 return self._abort()
 
-            # Extra response window
-            for _ in range(int(resp_dur * 60)):
-                self.win.flip()
-                for k, t in event.getKeys(keyList=['space', 'escape'], timeStamped=stim_clock):
-                    if k == 'escape':      return self._abort()
-                    elif response is None:
-                        response, rt = 'press', t
-                        t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
+            # Extra response window (only if no response yet)
+            if response is None:
+                for _ in range(int(resp_dur * 60)):
+                    self.win.flip()
+                    for k, t in event.getKeys(keyList=['space', 'escape'], timeStamped=stim_clock):
+                        if k == 'escape':      return self._abort()
+                        elif response is None:
+                            response, rt = 'press', t
+                            t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
 
             # Feedback
             correct = (trial_type == 'go'   and response == 'press') or \
