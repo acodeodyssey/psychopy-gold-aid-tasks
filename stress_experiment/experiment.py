@@ -316,13 +316,18 @@ class Experiment:
             lambda: self._screen_recorder.stop() if self._screen_recorder else None,
             lambda: (self.tracker.stop_recording(gaze=True), self.tracker.save_data()),
             lambda: self._ttl.stop_recording(),
-            lambda: self._ttl.upload_media('screen_recording',
-                                           f'{self.pid}_screen.mp4') if self._screen_recorder else None,
             lambda: (self._ttl.finalize_recording(self.rec['recording_id']),
                      self._ttl.disconnect()),
         ]:
             try: fn()
             except Exception: pass
+        if self._screen_recorder:
+            try:
+                result = self._ttl.upload_media(f'{self.pid}_screen.mp4', 'video')
+                print(f"[QUIT] Screen recording uploaded successfully (media_id={result.get('media_id')}, "
+                      f"md5={result.get('md5_checksum')})")
+            except Exception as e:
+                print(f"[QUIT] WARNING: Screen recording upload failed: {e}")
         if self.win:
             self.win.close()
         core.quit()

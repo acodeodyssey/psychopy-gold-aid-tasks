@@ -8,8 +8,8 @@ VIEWING_DIST = 60   # cm
 ET_NAME = 'Tobii Pro Spark'
 
 # ── Screen Recording ────────────────────────────────────────────────────────
-# mss monitor index: 1 = primary monitor, 2 = secondary monitor.
-# PsychoPy uses screen=1 (0-based), which corresponds to mss monitor index 2.
+# FFmpeg gdigrab captures the full desktop. SCREEN_RECORDER_MONITOR is kept for
+# reference but gdigrab targets the whole desktop, not a specific monitor index.
 SCREEN_RECORDER_MONITOR = 2
 SCREEN_RECORDER_FPS     = 60
 

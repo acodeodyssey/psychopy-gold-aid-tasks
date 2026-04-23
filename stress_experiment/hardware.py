@@ -1,8 +1,8 @@
+import subprocess
 import threading
 import time
 import tkinter as tk
 from tkinter import ttk, messagebox
-
 
 # ── Dummy stubs ────────────────────────────────────────────────────────────
 class DummyTracker:
@@ -25,10 +25,10 @@ class DummyTTL:
     def start_recording(self, *a, **kw):   return {'recording_id': 'dummy_rec'}
     def send_custom_event(self, *a, **kw): print(f"[DUMMY] Event: {a}")
     def stop_recording(self):              print("[DUMMY] Stop recording")
+    def upload_media(self, name, mtype):   print(f"[DUMMY] Upload media: {name} ({mtype})"); return {'media_id': 'dummy_id', 'md5_checksum': 'dummy_md5', 'status_code': 0}
     def finalize_recording(self, r):       print(f"[DUMMY] Finalize {r}")
     def disconnect(self):                  print("[DUMMY] Disconnect")
     def get_time_stamp(self):
-        import time
         return {'timestamp': int(time.time() * 1000)}
 
 
@@ -45,55 +45,65 @@ class DummySender:
 
 # ── ScreenRecorder ─────────────────────────────────────────────────────────
 class ScreenRecorder:
-    """Captures a monitor at a fixed frame rate in a background thread.
+    """Captures the desktop via FFmpeg gdigrab with GPU-accelerated encoding.
 
-    Uses the Windows DXGI Desktop Duplication API via mss, which reads
-    directly from the GPU framebuffer without touching PsychoPy's render loop.
-    mss and opencv-python must be installed: pip install mss opencv-python
+    Runs entirely outside Python (subprocess), so it does not compete with
+    PsychoPy for the GIL and can sustain 60 fps at full resolution.
+
+    Encoder priority: h264_nvenc (Nvidia) → h264_qsv (Intel) → libx264 ultrafast.
+    FFmpeg must be on PATH.
     """
+
+    _ENCODERS = ['h264_nvenc', 'h264_qsv', 'h264_amf']
 
     def __init__(self, output_path, fps=60, monitor_index=2):
         self.output_path   = output_path
         self.fps           = fps
         self.monitor_index = monitor_index
-        self._stop         = threading.Event()
-        self._thread       = None
+        self._proc         = None
 
     def start(self):
-        self._stop.clear()
-        self._thread = threading.Thread(target=self._record, daemon=True)
-        self._thread.start()
-        print(f"[RECORDER] Started — {self.fps} fps, monitor {self.monitor_index} → {self.output_path}")
+        encoder = self._pick_encoder()
+        preset  = 'fast' if encoder != 'libx264' else 'ultrafast'
+        cmd = [
+            'ffmpeg', '-y',
+            '-f', 'gdigrab',
+            '-framerate', str(self.fps),
+            '-i', 'desktop',
+            '-c:v', encoder,
+            '-preset', preset,
+            '-pix_fmt', 'yuv420p',
+            self.output_path,
+        ]
+        self._proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        print(f"[RECORDER] Started — {self.fps} fps, encoder={encoder} → {self.output_path}")
 
     def stop(self):
+        if not self._proc:
+            return
         print("[RECORDER] Stopping...")
-        self._stop.set()
-        if self._thread:
-            self._thread.join()
+        try:
+            self._proc.stdin.write(b'q')
+            self._proc.stdin.flush()
+            self._proc.wait(timeout=30)
+        except Exception:
+            self._proc.kill()
         print("[RECORDER] Stopped.")
 
-    def _record(self):
-        import mss
-        import cv2
-        import numpy as np
-        with mss.mss() as sct:
-            mon    = sct.monitors[self.monitor_index]
-            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
-            out    = cv2.VideoWriter(
-                self.output_path, fourcc, self.fps,
-                (mon['width'], mon['height'])
+    def _pick_encoder(self):
+        for enc in self._ENCODERS:
+            probe = subprocess.run(
+                ['ffmpeg', '-hide_banner', '-encoders'],
+                capture_output=True, text=True,
             )
-            interval   = 1.0 / self.fps
-            next_frame = time.perf_counter()
-            while not self._stop.is_set():
-                now = time.perf_counter()
-                if now >= next_frame:
-                    frame = np.array(sct.grab(mon))
-                    out.write(cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR))
-                    next_frame += interval
-                else:
-                    time.sleep(0.001)
-            out.release()
+            if enc.replace('h264_', '') in probe.stdout:
+                return enc
+        return 'libx264'
 
 
 # ── EventSender ────────────────────────────────────────────────────────────
