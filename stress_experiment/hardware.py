@@ -69,22 +69,21 @@ class ScreenRecorder:
         """Return (x, y, w, h) for the given 1-based monitor index (mss convention)."""
         rects = []
 
-        class RECT(ctypes.Structure):
-            _fields_ = [('left', ctypes.c_long), ('top', ctypes.c_long),
-                        ('right', ctypes.c_long), ('bottom', ctypes.c_long)]
-
-        EnumProc = ctypes.WINFUNCTYPE(
-            ctypes.c_bool,
-            ctypes.wintypes.HMONITOR, ctypes.wintypes.HDC,
-            ctypes.POINTER(RECT), ctypes.wintypes.LPARAM,
+        MonitorEnumProc = ctypes.WINFUNCTYPE(
+            ctypes.c_int,
+            ctypes.c_ulong,                          # HMONITOR
+            ctypes.c_ulong,                          # HDC
+            ctypes.POINTER(ctypes.wintypes.RECT),    # LPRECT
+            ctypes.c_long,                           # LPARAM
         )
 
-        def _cb(*args):
-            r = args[2].contents  # lpRect is the third argument
+        @MonitorEnumProc
+        def _cb(_hmon, _hdc, lprect, _lparam):
+            r = lprect.contents
             rects.append((r.left, r.top, r.right - r.left, r.bottom - r.top))
-            return True
+            return 1
 
-        ctypes.windll.user32.EnumDisplayMonitors(None, None, EnumProc(_cb), 0)
+        ctypes.windll.user32.EnumDisplayMonitors(None, None, _cb, 0)
         return rects[index - 1]  # index 1 = primary, 2 = secondary, …
 
     def start(self):
