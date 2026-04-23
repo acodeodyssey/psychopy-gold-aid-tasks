@@ -94,11 +94,32 @@ class GoNoGoBlock(Block):
                 "Drücken Sie die LEERTASTE, wenn Sie einen vollen Kreis sehen (GO)\n"
                 "Drücken Sie NICHT, wenn Sie einen hohlen Kreis sehen (NO-GO)\n\n"
                 "Reagieren Sie so genau wie möglich\n\n"
-                "Drücken Sie die LEERTASTE, um zu beginnen"
+                "Drücken Sie die LEERTASTE für Beispiele"
             )
             self.stimuli['text'].draw()
             self.win.flip()
             event.waitKeys(keyList=['space'])
+
+            label = visual.TextStim(self.win, height=36, units='pix',
+                                    pos=(0, -160), wrapWidth=cfg.SCREEN_RES[0] - 200)
+
+            # GO example
+            label.text = "GO – Drücken Sie die LEERTASTE\n\nLeertaste drücken um weiterzumachen"
+            self.stimuli['go_circle'].pos = (0, 60)
+            label.draw()
+            self.stimuli['go_circle'].draw()
+            self.win.flip()
+            event.waitKeys(keyList=['space'])
+            self.stimuli['go_circle'].pos = (0, 0)
+
+            # NO-GO example
+            label.text = "NO-GO – Drücken Sie NICHT\n\nLeertaste drücken um zu starten"
+            self.stimuli['nogo_circle'].pos = (0, 60)
+            label.draw()
+            self.stimuli['nogo_circle'].draw()
+            self.win.flip()
+            event.waitKeys(keyList=['space'])
+            self.stimuli['nogo_circle'].pos = (0, 0)
 
         results = {k: [] for k in ('trial', 'type', 'response', 'rt', 'correct',
                                    'trial_onset', 'fixation_dur', 'stimulus_dur',
