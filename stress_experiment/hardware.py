@@ -1,5 +1,3 @@
-import ctypes
-import ctypes.wintypes
 import subprocess
 import threading
 import time
@@ -67,24 +65,22 @@ class ScreenRecorder:
     @staticmethod
     def _monitor_geometry(index):
         """Return (x, y, w, h) for the given 1-based monitor index (mss convention)."""
-        rects = []
-
-        MonitorEnumProc = ctypes.WINFUNCTYPE(
-            ctypes.c_int,
-            ctypes.c_ulong,                          # HMONITOR
-            ctypes.c_ulong,                          # HDC
-            ctypes.POINTER(ctypes.wintypes.RECT),    # LPRECT
-            ctypes.c_long,                           # LPARAM
+        ps = (
+            'Add-Type -AssemblyName System.Windows.Forms; '
+            '$s = [System.Windows.Forms.Screen]::AllScreens; '
+            # primary first, then the rest — matches mss index ordering
+            '$ordered = @($s | Where-Object Primary) + @($s | Where-Object { -not $_.Primary }); '
+            '$ordered | ForEach-Object { '
+            '  "$($_.Bounds.X) $($_.Bounds.Y) $($_.Bounds.Width) $($_.Bounds.Height)" }'
         )
-
-        @MonitorEnumProc
-        def _cb(_hmon, _hdc, lprect, _lparam):
-            r = lprect.contents
-            rects.append((r.left, r.top, r.right - r.left, r.bottom - r.top))
-            return 1
-
-        ctypes.windll.user32.EnumDisplayMonitors(None, None, _cb, 0)
-        return rects[index - 1]  # index 1 = primary, 2 = secondary, …
+        result = subprocess.run(
+            ['powershell', '-NoProfile', '-Command', ps],
+            capture_output=True, text=True,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        lines = [l.strip() for l in result.stdout.splitlines() if l.strip()]
+        x, y, w, h = map(int, lines[index - 1].split())
+        return x, y, w, h
 
     def start(self):
         x, y, w, h = self._monitor_geometry(self.monitor_index)
