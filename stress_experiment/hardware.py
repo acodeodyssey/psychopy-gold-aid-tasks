@@ -76,7 +76,13 @@ class ScreenRecorder:
         self.height      = height
         self._proc       = None
 
+    @property
+    def is_running(self):
+        return self._proc is not None and self._proc.poll() is None
+
     def start(self):
+        if self.is_running:
+            raise RuntimeError("ScreenRecorder already running")
         encoder = self._pick_encoder()
         preset  = 'fast' if encoder != 'libx264' else 'ultrafast'
         cmd = [
@@ -109,17 +115,23 @@ class ScreenRecorder:
             self._proc.stdin.write(b'q')
             self._proc.stdin.flush()
             self._proc.wait(timeout=30)
-        except Exception:
+        except subprocess.TimeoutExpired:
             self._proc.kill()
+            print("[RECORDER] FFmpeg timed out, killed.")
+        except Exception as e:
+            self._proc.kill()
+            print(f"[RECORDER] Stop error: {e}")
+        finally:
+            self._proc = None
         print("[RECORDER] Stopped.")
 
     def _pick_encoder(self):
+        probe = subprocess.run(
+            ['ffmpeg', '-hide_banner', '-encoders'],
+            capture_output=True, text=True,
+        )
         for enc in self._ENCODERS:
-            probe = subprocess.run(
-                ['ffmpeg', '-hide_banner', '-encoders'],
-                capture_output=True, text=True,
-            )
-            if enc.replace('h264_', '') in probe.stdout:
+            if enc in probe.stdout:
                 return enc
         return 'libx264'
 
