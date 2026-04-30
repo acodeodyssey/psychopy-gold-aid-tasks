@@ -28,9 +28,9 @@ class Block:
 
     def _show_probe(self):
         self.stimuli['text'].text = (
-            "Wie fühlen Sie sich gerade?\n\n"
-            "1 = Sehr ruhig\n2 = Ruhig\n3 = Weder noch\n"
-            "4 = Angespannt\n5 = Sehr angespannt\n\n"
+            "Wie gestresst fühlen Sie sich gerade?\n\n"
+            "1 = Überhaupt nicht\n2 = Ein wenig\n3 = Mäßig\n"
+            "4 = Ziemlich stark\n5 = Sehr stark\n\n"
             "Drücken Sie 1, 2, 3, 4 oder 5"
         )
         self.stimuli['text'].draw()
