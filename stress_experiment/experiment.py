@@ -112,7 +112,7 @@ class Experiment:
         mon.setSizePix(cfg.SCREEN_RES)
 
         self.win = visual.Window(monitor=cfg.MY_MONITOR, fullscr=cfg.FULLSCREEN,
-                                 screen=1, size=cfg.SCREEN_RES, units='pix',
+                                 screen=cfg.SCREEN_NUMBER, size=cfg.SCREEN_RES, units='pix',
                                  multiSample=True, numSamples=4, checkTiming=False)
         self.stimuli = {
             'fixation':    FixationCross(self.win),
