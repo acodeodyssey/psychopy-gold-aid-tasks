@@ -176,7 +176,6 @@ class Experiment:
         self.rec    = self._ttl.start_recording("experiment", participant_info['participant_id'],
                                                  screen_width=cfg.SCREEN_RES[0],
                                                  screen_height=cfg.SCREEN_RES[1])
-        self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
         self.sender = EventSender(self.tracker, to_master, self._ttl, self.rec)
 
         if not self.dummy_mode:
@@ -187,6 +186,18 @@ class Experiment:
                 offset_x=x, offset_y=y, width=w, height=h,
             )
             self._screen_recorder.start()
+            # White flash immediately after recorder starts — appears in the video
+            # and as a known Tobii timestamp, giving a hard sync reference point.
+            self.win.color = 'white'
+            self.win.flip()
+            self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
+            self.sender.send(lsl='event,screen_recorder_sync', titta='screen_recorder_sync',
+                             prolab_label='screen_recorder_sync', prolab_code='500',
+                             prolab_ts=self._rec_start_ts)
+            self.win.color = 'black'
+            self.win.flip()
+        else:
+            self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
 
         self.sender.push(f'participant_id,{self.pid}')
         self.sender.push('ready_to_go')
