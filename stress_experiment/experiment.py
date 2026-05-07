@@ -191,7 +191,7 @@ class Experiment:
             self.win.color = 'white'
             self.win.flip()
             self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
-            self.sender.send(lsl='event,screen_recorder_sync', titta='screen_recorder_sync',
+            self.sender.send(titta='screen_recorder_sync',
                              prolab_label='screen_recorder_sync', prolab_code='500',
                              prolab_ts=self._rec_start_ts)
             self.win.color = 'black'
