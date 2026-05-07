@@ -185,10 +185,22 @@ class Experiment:
             print(f"[WARN] Pro Lab state after recovery: '{state['state']}'")
         assert state['state'] == 'ready', f"Pro Lab not ready: {state}"
 
+        # Create a temporary sender for the handshake (rec not started yet)
+        self.sender = EventSender(self.tracker, to_master, self._ttl, None)
+
+        self.sender.push(f'participant_id,{self.pid}')
+        self.sender.push('ready_to_go')
+        print("Waiting for start command...")
+        if not self.dummy_mode:
+            wait_for_message('start_exp', from_master)
+        print("Starting experiment...")
+
+        # Start Pro Lab recording and screen recorder only after start_exp —
+        # all timestamps are guaranteed to fall within the recording window.
         self.rec    = self._ttl.start_recording("experiment", participant_info['participant_id'],
                                                  screen_width=cfg.SCREEN_RES[0],
                                                  screen_height=cfg.SCREEN_RES[1])
-        self.sender = EventSender(self.tracker, to_master, self._ttl, self.rec)
+        self.sender.rec = self.rec
 
         if not self.dummy_mode:
             x, y, w, h = psychopy_window_rect(self.win)
@@ -198,8 +210,6 @@ class Experiment:
                 offset_x=x, offset_y=y, width=w, height=h,
             )
             self._screen_recorder.start()
-            # White flash immediately after recorder starts — appears in the video
-            # and as a known Tobii timestamp, giving a hard sync reference point.
             self.win.color = 'white'
             self.win.flip()
             self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
@@ -210,12 +220,6 @@ class Experiment:
         else:
             self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
 
-        self.sender.push(f'participant_id,{self.pid}')
-        self.sender.push('ready_to_go')
-        print("Waiting for start command...")
-        if not self.dummy_mode:
-            wait_for_message('start_exp', from_master)
-        print("Starting experiment...")
         self.stimuli['text'].text = "Gleich geht es los!"
         self.stimuli['text'].draw()
         self.win.flip()
