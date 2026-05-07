@@ -171,15 +171,18 @@ class Experiment:
             self.sender_gaze = DummySender()
 
         state = self._ttl.get_state()
-        if state['state'] == 'recording':
-            print("[WARN] Pro Lab has a leftover recording — stopping and finalizing.")
-            self._ttl.stop_recording()
-            self._ttl.finalize_recording(state.get('recording_id', ''))
+        if state['state'] != 'ready':
+            print(f"[WARN] Pro Lab state is '{state['state']}' — attempting recovery.")
+            try:
+                self._ttl.stop_recording()
+            except Exception as e:
+                print(f"[WARN] stop_recording during recovery: {e}")
+            try:
+                self._ttl.finalize_recording(state.get('recording_id', ''))
+            except Exception as e:
+                print(f"[WARN] finalize_recording during recovery: {e}")
             state = self._ttl.get_state()
-        elif state['state'] == 'awaiting_finalization':
-            print("[WARN] Pro Lab awaiting finalization from previous run — finalizing.")
-            self._ttl.finalize_recording(state.get('recording_id', ''))
-            state = self._ttl.get_state()
+            print(f"[WARN] Pro Lab state after recovery: '{state['state']}'")
         assert state['state'] == 'ready', f"Pro Lab not ready: {state}"
 
         self.rec    = self._ttl.start_recording("experiment", participant_info['participant_id'],
@@ -248,6 +251,7 @@ class Experiment:
                                   block['stress'], block['name']).run(cfg.BLOCK_DURATION, idx % 2 == 0)
             if results is None:
                 self.quit(aborted=True)
+                return
 
             all_results[block['name']] = results
             all_probes[block['name']]  = probes
@@ -340,51 +344,85 @@ class Experiment:
 
     # ── Quit ───────────────────────────────────────────────────────────────
     def quit(self, aborted=True):
-        print("\n[QUIT] Experiment beendet.")
+        print("\n[QUIT] Starting cleanup...")
+
         if aborted:
+            print("[QUIT] Sending abort marker...")
             try:
                 self.sender.send(lsl='experiment_aborted', titta='experiment_aborted',
                                  prolab_label='experiment_aborted', prolab_code='999')
-            except Exception:
-                pass
+            except Exception as e:
+                print(f"[QUIT] Abort marker failed (ok): {e}")
+
         rec_end_ts = None
+        print("[QUIT] Getting end timestamp...")
         try:
             rec_end_ts = int(self._ttl.get_time_stamp()['timestamp'])
-        except Exception:
-            pass
-        for fn in [
-            lambda: self.sender_gaze.destroy('gaze'),
-            lambda: self._screen_recorder.stop() if self._screen_recorder else None,
-            lambda: (self.tracker.stop_recording(gaze=True), self.tracker.save_data()),
-            lambda: self._ttl.stop_recording(),
-        ]:
-            try: fn()
-            except Exception: pass
+        except Exception as e:
+            print(f"[QUIT] End timestamp failed (ok): {e}")
+
+        print("[QUIT] Stopping gaze LSL sender...")
+        try:
+            self.sender_gaze.destroy('gaze')
+        except Exception as e:
+            print(f"[QUIT] Gaze sender stop failed (ok): {e}")
+
+        print("[QUIT] Stopping screen recorder...")
+        try:
+            if self._screen_recorder:
+                self._screen_recorder.stop()
+        except Exception as e:
+            print(f"[QUIT] Screen recorder stop failed (ok): {e}")
+
+        print("[QUIT] Stopping eye tracker recording...")
+        try:
+            self.tracker.stop_recording(gaze=True)
+            self.tracker.save_data()
+        except Exception as e:
+            print(f"[QUIT] Eye tracker stop failed (ok): {e}")
+
+        print("[QUIT] Stopping Pro Lab recording...")
+        try:
+            self._ttl.stop_recording()
+        except Exception as e:
+            print(f"[QUIT] Pro Lab stop_recording failed (ok): {e}")
+
         if self._screen_recorder:
+            print("[QUIT] Uploading screen recording to Pro Lab...")
             try:
-                result = self._ttl.upload_media(f'{self.pid}_screen.mp4', 'video')
+                result   = self._ttl.upload_media(f'{self.pid}_screen.mp4', 'video')
                 media_id = result.get('media_id')
-                print(f"[QUIT] Screen recording uploaded successfully (media_id={media_id}, "
-                      f"md5={result.get('md5_checksum')})")
+                print(f"[QUIT] Upload done (media_id={media_id}, md5={result.get('md5_checksum')})")
                 if media_id and self._rec_start_ts and rec_end_ts:
+                    print("[QUIT] Linking screen recording to recording timeline...")
                     self._ttl.send_stimulus_event(
                         recording_id=self.rec['recording_id'],
                         start_timestamp=str(self._rec_start_ts),
                         media_id=media_id,
                         end_timestamp=str(rec_end_ts),
                     )
-                    print("[QUIT] Stimulus event sent — screen recording linked to recording timeline.")
+                    print("[QUIT] Stimulus event sent.")
             except Exception as e:
                 print(f"[QUIT] WARNING: Screen recording upload/link failed: {e}")
+
+        print("[QUIT] Finalizing Pro Lab recording...")
         try:
             if self.rec:
                 self._ttl.finalize_recording(self.rec['recording_id'])
+                print("[QUIT] Pro Lab recording finalized.")
+            else:
+                print("[QUIT] No recording to finalize.")
         except Exception as e:
             print(f"[QUIT] WARNING: finalize_recording failed: {e}")
+
+        print("[QUIT] Disconnecting from Pro Lab...")
         try:
             self._ttl.disconnect()
-        except Exception:
-            pass
+        except Exception as e:
+            print(f"[QUIT] Disconnect failed (ok): {e}")
+
+        print("[QUIT] Closing window...")
         if self.win:
             self.win.close()
+        print("[QUIT] Done.")
         core.quit()
