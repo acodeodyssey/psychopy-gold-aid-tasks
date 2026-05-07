@@ -171,7 +171,16 @@ class Experiment:
             self.sender_gaze = DummySender()
 
         state = self._ttl.get_state()
-        assert state['state'] == 'ready', f"Pro Lab not ready: {state['state']}"
+        if state['state'] == 'recording':
+            print("[WARN] Pro Lab has a leftover recording — stopping and finalizing.")
+            self._ttl.stop_recording()
+            self._ttl.finalize_recording(state.get('recording_id', ''))
+            state = self._ttl.get_state()
+        elif state['state'] == 'awaiting_finalization':
+            print("[WARN] Pro Lab awaiting finalization from previous run — finalizing.")
+            self._ttl.finalize_recording(state.get('recording_id', ''))
+            state = self._ttl.get_state()
+        assert state['state'] == 'ready', f"Pro Lab not ready: {state}"
 
         self.rec    = self._ttl.start_recording("experiment", participant_info['participant_id'],
                                                  screen_width=cfg.SCREEN_RES[0],
@@ -368,7 +377,11 @@ class Experiment:
             except Exception as e:
                 print(f"[QUIT] WARNING: Screen recording upload/link failed: {e}")
         try:
-            self._ttl.finalize_recording(self.rec['recording_id'])
+            if self.rec:
+                self._ttl.finalize_recording(self.rec['recording_id'])
+        except Exception as e:
+            print(f"[QUIT] WARNING: finalize_recording failed: {e}")
+        try:
             self._ttl.disconnect()
         except Exception:
             pass
