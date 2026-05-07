@@ -202,6 +202,15 @@ class Experiment:
                                                  screen_height=cfg.SCREEN_RES[1])
         self.sender.rec = self.rec
 
+        # Poll until Pro Lab confirms the recording is active before capturing
+        # any timestamps — avoids "out of recording bounds" on finalization.
+        import time as _time
+        deadline = _time.time() + 10
+        while _time.time() < deadline:
+            if self._ttl.get_state().get('state') == 'recording':
+                break
+            _time.sleep(0.05)
+
         if not self.dummy_mode:
             x, y, w, h = psychopy_window_rect(self.win)
             self._screen_recorder = ScreenRecorder(
