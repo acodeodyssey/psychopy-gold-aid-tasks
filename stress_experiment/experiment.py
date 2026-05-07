@@ -409,6 +409,17 @@ class Experiment:
         try:
             if self.rec:
                 self._ttl.finalize_recording(self.rec['recording_id'])
+                # Poll until Pro Lab leaves the finalizing state (it processes asynchronously)
+                import time as _time
+                deadline = _time.time() + 30
+                while _time.time() < deadline:
+                    s = self._ttl.get_state().get('state', '')
+                    print(f"[QUIT] Pro Lab state: {s}")
+                    if s not in ('finalizing', 'awaiting_finalization'):
+                        break
+                    _time.sleep(0.5)
+                else:
+                    print("[QUIT] WARNING: Pro Lab did not finish finalizing within 30 s.")
                 print("[QUIT] Pro Lab recording finalized.")
             else:
                 print("[QUIT] No recording to finalize.")
