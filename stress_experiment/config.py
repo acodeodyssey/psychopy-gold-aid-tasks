@@ -2,6 +2,7 @@
 MY_MONITOR   = 'testMonitor'
 FULLSCREEN   = True
 SCREEN_RES   = [1920, 1080]
+SCREEN_NUMBER = 1   # 0 = primary, 1 = first extended screen
 SCREEN_WIDTH = 54   # cm
 VIEWING_DIST = 60   # cm
 
