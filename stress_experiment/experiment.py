@@ -201,6 +201,8 @@ class Experiment:
         self.rec    = self._ttl.start_recording("experiment", participant_info['participant_id'],
                                                  screen_width=cfg.SCREEN_RES[0],
                                                  screen_height=cfg.SCREEN_RES[1])
+        if not self.rec or not self.rec.get('recording_id'):
+            raise RuntimeError(f"Pro Lab start_recording failed: {self.rec}")
         self.sender.rec = self.rec
 
         # Poll until Pro Lab confirms the recording is active before capturing
@@ -210,6 +212,8 @@ class Experiment:
             if self._ttl.get_state().get('state') == 'recording':
                 break
             _time.sleep(0.05)
+        else:
+            raise RuntimeError("Pro Lab did not enter 'recording' state within 10 s.")
 
         if not self.dummy_mode:
             x, y, w, h = psychopy_window_rect(self.win)
