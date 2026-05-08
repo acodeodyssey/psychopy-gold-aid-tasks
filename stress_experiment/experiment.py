@@ -228,8 +228,11 @@ class Experiment:
             self.win.color = 'white'
             self.win.flip()
             self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
+            # Reuse _rec_start_ts — avoids a second get_time_stamp() call that
+            # could return a slightly different (potentially out-of-bounds) value.
             self.sender.send(titta='screen_recorder_sync',
-                             prolab_label='screen_recorder_sync', prolab_code='500')
+                             prolab_label='screen_recorder_sync', prolab_code='500',
+                             prolab_ts=self._rec_start_ts)
             self.win.color = 'black'
             self.win.flip()
         else:
@@ -377,8 +380,10 @@ class Experiment:
         if aborted:
             print("[QUIT] Sending abort marker...")
             try:
-                self.sender.send(lsl='experiment_aborted', titta='experiment_aborted',
-                                 prolab_label='experiment_aborted', prolab_code='999')
+                # Pro Lab is excluded here: the abort happens after the recording's
+                # internal T_end, so a custom event timestamp would be out of bounds
+                # and cause FinalizeRecording to return 201.
+                self.sender.send(lsl='experiment_aborted', titta='experiment_aborted')
             except Exception:
                 print(f"[QUIT] Abort marker failed (ok):\n{_tb.format_exc()}")
 
@@ -397,13 +402,21 @@ class Experiment:
 
         if prolab_state == 'recording':
             print("[QUIT] Stopping Pro Lab recording...")
-            try:
-                self._ttl.stop_recording()
-                prolab_state = 'awaits_finalization'
-                print("[QUIT] stop_recording succeeded.")
-            except Exception:
-                print(f"[QUIT] stop_recording raised:\n{_tb.format_exc()}")
-                prolab_state = _get_prolab_state()
+            for attempt in range(5):
+                try:
+                    self._ttl.stop_recording()
+                    prolab_state = 'awaits_finalization'
+                    print(f"[QUIT] stop_recording succeeded (attempt {attempt + 1}).")
+                    break
+                except Exception:
+                    print(f"[QUIT] stop_recording attempt {attempt + 1} raised:\n{_tb.format_exc()}")
+                    _time.sleep(0.3)
+                    prolab_state = _get_prolab_state()
+                    if prolab_state != 'recording':
+                        print(f"[QUIT] State changed to '{prolab_state}' — no more stop attempts.")
+                        break
+            else:
+                print("[QUIT] WARNING: stop_recording failed after 5 attempts.")
         else:
             print(f"[QUIT] Skipping stop_recording (state='{prolab_state}').")
 
@@ -461,6 +474,14 @@ class Experiment:
                 print("[QUIT] Pro Lab recording finalized.")
             else:
                 print(f"[QUIT] Skipping finalize (state='{prolab_state}', rec={bool(self.rec)}).")
+        except AssertionError as e:
+            resp = e.args[0] if e.args else {}
+            if isinstance(resp, dict) and resp.get('status_code') == 201:
+                print("[QUIT] WARNING: Pro Lab finalization failed (status 201) — "
+                      "a custom event has a timestamp outside the recording bounds. "
+                      "Please finalize this recording manually from Pro Lab's UI.")
+            else:
+                print(f"[QUIT] finalize_recording raised:\n{_tb.format_exc()}")
         except Exception:
             print(f"[QUIT] finalize_recording raised:\n{_tb.format_exc()}")
 
