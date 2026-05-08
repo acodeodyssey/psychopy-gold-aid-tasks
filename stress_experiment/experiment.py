@@ -2,6 +2,7 @@ import os
 import json
 import socket
 import random
+import traceback as _tb
 import numpy as np
 from psychopy import visual, monitors, core, event
 import TittaLSLPy_v2 as TittaLSLPy
@@ -368,58 +369,60 @@ class Experiment:
             try:
                 self.sender.send(lsl='experiment_aborted', titta='experiment_aborted',
                                  prolab_label='experiment_aborted', prolab_code='999')
-            except Exception as e:
-                print(f"[QUIT] Abort marker failed (ok): {e}")
+            except Exception:
+                print(f"[QUIT] Abort marker failed (ok):\n{_tb.format_exc()}")
 
         rec_end_ts = None
         print("[QUIT] Getting end timestamp...")
         try:
             rec_end_ts = int(self._ttl.get_time_stamp()['timestamp'])
-        except Exception as e:
-            print(f"[QUIT] End timestamp failed (ok): {e}")
+            print(f"[QUIT] End timestamp: {rec_end_ts}")
+        except Exception:
+            print(f"[QUIT] End timestamp failed (ok):\n{_tb.format_exc()}")
 
         print("[QUIT] Stopping gaze LSL sender...")
         try:
             self.sender_gaze.destroy('gaze')
-        except Exception as e:
-            print(f"[QUIT] Gaze sender stop failed (ok): {e}")
+        except Exception:
+            print(f"[QUIT] Gaze sender stop failed (ok):\n{_tb.format_exc()}")
 
         print("[QUIT] Stopping screen recorder...")
         try:
             if self._screen_recorder:
                 self._screen_recorder.stop()
-        except Exception as e:
-            print(f"[QUIT] Screen recorder stop failed (ok): {e}")
+        except Exception:
+            print(f"[QUIT] Screen recorder stop failed (ok):\n{_tb.format_exc()}")
 
         print("[QUIT] Stopping eye tracker recording...")
         try:
             self.tracker.stop_recording(gaze=True)
             self.tracker.save_data()
-        except Exception as e:
-            print(f"[QUIT] Eye tracker stop failed (ok): {e}")
+        except Exception:
+            print(f"[QUIT] Eye tracker stop failed (ok):\n{_tb.format_exc()}")
 
-        print("[QUIT] Checking Pro Lab state before stop...")
-        prolab_state = 'unknown'
-        try:
-            prolab_state = self._ttl.get_state().get('state', 'unknown')
-            print(f"[QUIT] Pro Lab state: {prolab_state}")
-        except Exception as e:
-            print(f"[QUIT] Could not get Pro Lab state: {e}")
+        # ── Pro Lab state-machine cleanup ──────────────────────────────────
+        def _get_prolab_state():
+            try:
+                s = self._ttl.get_state().get('state', 'unknown')
+                print(f"[QUIT] Pro Lab state query → '{s}'")
+                return s
+            except Exception:
+                print(f"[QUIT] get_state failed:\n{_tb.format_exc()}")
+                return 'unknown'
+
+        prolab_state = _get_prolab_state()
 
         if prolab_state == 'recording':
             print("[QUIT] Stopping Pro Lab recording...")
             try:
                 self._ttl.stop_recording()
                 prolab_state = 'awaiting_finalization'
-            except Exception as e:
-                print(f"[QUIT] Pro Lab stop_recording failed: {e}")
-                try:
-                    prolab_state = self._ttl.get_state().get('state', 'unknown')
-                    print(f"[QUIT] Pro Lab state after failed stop: {prolab_state}")
-                except Exception as e2:
-                    print(f"[QUIT] Could not re-check state: {e2}")
+                print("[QUIT] stop_recording succeeded.")
+            except Exception:
+                print(f"[QUIT] stop_recording raised:\n{_tb.format_exc()}")
+                prolab_state = _get_prolab_state()
         else:
-            print(f"[QUIT] Pro Lab not recording (state: {prolab_state}), skipping stop.")
+            print(f"[QUIT] Skipping stop_recording (state='{prolab_state}').")
 
         if self._screen_recorder and prolab_state == 'awaiting_finalization':
             print("[QUIT] Uploading screen recording to Pro Lab...")
@@ -436,17 +439,16 @@ class Experiment:
                         end_timestamp=str(rec_end_ts),
                     )
                     print("[QUIT] Stimulus event sent.")
-            except Exception as e:
-                print(f"[QUIT] WARNING: Screen recording upload/link failed: {e}")
+            except Exception:
+                print(f"[QUIT] Screen recording upload/link failed:\n{_tb.format_exc()}")
 
-        print("[QUIT] Finalizing Pro Lab recording...")
+        print(f"[QUIT] Finalizing Pro Lab recording (state='{prolab_state}')...")
         try:
             if self.rec and prolab_state in ('awaiting_finalization', 'recording'):
                 self._ttl.finalize_recording(self.rec['recording_id'])
                 deadline = _time.time() + 30
                 while _time.time() < deadline:
-                    s = self._ttl.get_state().get('state', '')
-                    print(f"[QUIT] Pro Lab state: {s}")
+                    s = _get_prolab_state()
                     if s not in ('finalizing', 'awaiting_finalization'):
                         break
                     _time.sleep(0.5)
@@ -454,15 +456,15 @@ class Experiment:
                     print("[QUIT] WARNING: Pro Lab did not finish finalizing within 30 s.")
                 print("[QUIT] Pro Lab recording finalized.")
             else:
-                print(f"[QUIT] Skipping finalize (state: {prolab_state}, rec: {bool(self.rec)}).")
-        except Exception as e:
-            print(f"[QUIT] WARNING: finalize_recording failed: {e}")
+                print(f"[QUIT] Skipping finalize (state='{prolab_state}', rec={bool(self.rec)}).")
+        except Exception:
+            print(f"[QUIT] finalize_recording raised:\n{_tb.format_exc()}")
 
         print("[QUIT] Disconnecting from Pro Lab...")
         try:
             self._ttl.disconnect()
-        except Exception as e:
-            print(f"[QUIT] Disconnect failed (ok): {e}")
+        except Exception:
+            print(f"[QUIT] Disconnect failed (ok):\n{_tb.format_exc()}")
 
         print("[QUIT] Closing window...")
         if self.win:
