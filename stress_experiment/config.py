@@ -11,8 +11,12 @@ ET_NAME = 'Tobii Pro Spark'
 # ── Screen Recording ────────────────────────────────────────────────────────
 # FFmpeg gdigrab captures the full desktop. SCREEN_RECORDER_MONITOR is kept for
 # reference but gdigrab targets the whole desktop, not a specific monitor index.
-SCREEN_RECORDER_MONITOR = 2
-SCREEN_RECORDER_FPS     = 60
+SCREEN_RECORDER_MONITOR    = 2
+SCREEN_RECORDER_FPS        = 60
+# gdigrab takes this long to capture its first frame after the process starts.
+# This shifts the video earlier in Pro Lab's timeline by this amount — correct
+# for it by offsetting start_timestamp in send_stimulus_event.
+SCREEN_RECORDER_INIT_MS    = 70
 
 # ── Timing (real-mode defaults; call apply_dummy_timings() to override) ────
 FEEDBACK_DURATION     = 1.0
