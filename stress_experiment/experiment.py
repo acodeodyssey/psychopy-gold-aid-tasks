@@ -4,6 +4,9 @@ import socket
 import random
 import numpy as np
 from psychopy import visual, monitors, core, event
+import TittaLSLPy_v2 as TittaLSLPy
+import time as _time
+from titta import Titta
 
 import stress_experiment.config as cfg
 from stress_experiment.utils import warm_up_bidirectional_comms, wait_for_message
@@ -83,7 +86,6 @@ class Experiment:
 
     def _connect_tracker(self, to_master, from_master):
         if not self.dummy_mode:
-            from titta import Titta
             print("Connecting to eye tracker...")
             tracker    = Titta.Connect(self._settings)
             tracker.init()
@@ -164,7 +166,6 @@ class Experiment:
         self.tracker.start_recording(gaze=True)
 
         if not self.dummy_mode:
-            import TittaLSLPy_v2 as TittaLSLPy
             self.sender_gaze = TittaLSLPy.Sender(et_address)
             self.sender_gaze.create('gaze')
         else:
@@ -204,7 +205,6 @@ class Experiment:
 
         # Poll until Pro Lab confirms the recording is active before capturing
         # any timestamps — avoids "out of recording bounds" on finalization.
-        import time as _time
         deadline = _time.time() + 10
         while _time.time() < deadline:
             if self._ttl.get_state().get('state') == 'recording':
@@ -422,7 +422,6 @@ class Experiment:
             if self.rec:
                 self._ttl.finalize_recording(self.rec['recording_id'])
                 # Poll until Pro Lab leaves the finalizing state (it processes asynchronously)
-                import time as _time
                 deadline = _time.time() + 30
                 while _time.time() < deadline:
                     s = self._ttl.get_state().get('state', '')
