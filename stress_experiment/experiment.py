@@ -174,10 +174,11 @@ class Experiment:
         state = self._ttl.get_state()
         if state['state'] != 'ready':
             print(f"[WARN] Pro Lab state is '{state['state']}' — attempting recovery.")
-            try:
-                self._ttl.stop_recording()
-            except Exception as e:
-                print(f"[WARN] stop_recording during recovery: {e}")
+            if state['state'] == 'recording':
+                try:
+                    self._ttl.stop_recording()
+                except Exception as e:
+                    print(f"[WARN] stop_recording during recovery: {e}")
             try:
                 self._ttl.finalize_recording(state.get('recording_id', ''))
             except Exception as e:
@@ -412,6 +413,11 @@ class Experiment:
                 prolab_state = 'awaiting_finalization'
             except Exception as e:
                 print(f"[QUIT] Pro Lab stop_recording failed: {e}")
+                try:
+                    prolab_state = self._ttl.get_state().get('state', 'unknown')
+                    print(f"[QUIT] Pro Lab state after failed stop: {prolab_state}")
+                except Exception as e2:
+                    print(f"[QUIT] Could not re-check state: {e2}")
         else:
             print(f"[QUIT] Pro Lab not recording (state: {prolab_state}), skipping stop.")
 
