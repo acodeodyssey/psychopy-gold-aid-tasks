@@ -216,6 +216,9 @@ class Experiment:
             _time.sleep(0.05)
         else:
             raise RuntimeError("Pro Lab did not enter 'recording' state within 10 s.")
+        # Extra wait: Pro Lab sets T_start asynchronously after entering 'recording'
+        # state. Without this, the first get_time_stamp() can land before T_start.
+        _time.sleep(0.5)
 
         if not self.dummy_mode:
             x, y, w, h = psychopy_window_rect(self.win)
@@ -227,7 +230,9 @@ class Experiment:
             self._screen_recorder.start()
             self.win.color = 'white'
             self.win.flip()
-            self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
+            self._rec_start_ts    = int(self._ttl.get_time_stamp()['timestamp'])
+            self.sender.min_ts    = self._rec_start_ts
+            print(f"[REC] _rec_start_ts = {self._rec_start_ts}")
             # Reuse _rec_start_ts — avoids a second get_time_stamp() call that
             # could return a slightly different (potentially out-of-bounds) value.
             self.sender.send(titta='screen_recorder_sync',
@@ -237,6 +242,7 @@ class Experiment:
             self.win.flip()
         else:
             self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
+            self.sender.min_ts = self._rec_start_ts
 
         self.stimuli['text'].text = "Gleich geht es los!"
         self.stimuli['text'].draw()

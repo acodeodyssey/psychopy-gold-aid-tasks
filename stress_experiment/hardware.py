@@ -145,6 +145,7 @@ class EventSender:
         self.to_master = to_master
         self.ttl       = ttl
         self.rec       = rec
+        self.min_ts    = None  # set to _rec_start_ts after recording confirmed
 
     def send(self, lsl=None, titta=None, prolab_label=None, prolab_code=None, prolab_ts=None):
         if titta:
@@ -154,6 +155,12 @@ class EventSender:
         if prolab_label and prolab_code:
             if prolab_ts is None:
                 prolab_ts = int(self.ttl.get_time_stamp()['timestamp'])
+            if self.min_ts and prolab_ts < self.min_ts:
+                print(f"[EVENT] WARNING: ts {prolab_ts} < rec_start {self.min_ts} "
+                      f"for '{prolab_label}' — clamping to rec_start")
+                prolab_ts = self.min_ts
+            print(f"[EVENT] {prolab_label} ts={prolab_ts}"
+                  + (f" (min={self.min_ts})" if self.min_ts else ""))
             self.ttl.send_custom_event(self.rec['recording_id'],
                                        str(prolab_ts),
                                        prolab_label, prolab_code)
