@@ -215,7 +215,7 @@ class GoNoGoBlock(Block):
             if correct and not self.is_stress:
                 self.stimuli['text'].text, self.stimuli['text'].color = "✓ Richtig", 'green'
             elif correct:
-                self.stimuli['text'].text, self.stimuli['text'].color = " ", ' '
+                self.stimuli['text'].text = ""
             else:
                 self.stimuli['text'].text, self.stimuli['text'].color = "✗ Falsch", 'red'
 
@@ -412,7 +412,7 @@ class ScanningBlock(Block):
             if correct and not self.is_stress:
                 self.stimuli['text'].text, self.stimuli['text'].color = "✓ Richtig", 'green'
             elif correct:
-                self.stimuli['text'].text, self.stimuli['text'].color = " ", ' '
+                self.stimuli['text'].text = ""
             elif timed_out:
                 self.stimuli['text'].text, self.stimuli['text'].color = "⏱ zu langsam!", 'orange'
             else:
