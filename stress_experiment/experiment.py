@@ -399,7 +399,7 @@ class Experiment:
             print("[QUIT] Stopping Pro Lab recording...")
             try:
                 self._ttl.stop_recording()
-                prolab_state = 'awaiting_finalization'
+                prolab_state = 'awaits_finalization'
                 print("[QUIT] stop_recording succeeded.")
             except Exception:
                 print(f"[QUIT] stop_recording raised:\n{_tb.format_exc()}")
@@ -428,7 +428,7 @@ class Experiment:
         except Exception:
             print(f"[QUIT] Eye tracker stop failed (ok):\n{_tb.format_exc()}")
 
-        if self._screen_recorder and prolab_state == 'awaiting_finalization':
+        if self._screen_recorder and prolab_state == 'awaits_finalization':
             print("[QUIT] Uploading screen recording to Pro Lab...")
             try:
                 result   = self._ttl.upload_media(f'{self.pid}_screen.mp4', 'video')
@@ -448,12 +448,12 @@ class Experiment:
 
         print(f"[QUIT] Finalizing Pro Lab recording (state='{prolab_state}')...")
         try:
-            if self.rec and prolab_state in ('awaiting_finalization', 'recording'):
+            if self.rec and prolab_state in ('awaits_finalization', 'recording'):
                 self._ttl.finalize_recording(self.rec['recording_id'])
                 deadline = _time.time() + 30
                 while _time.time() < deadline:
                     s = _get_prolab_state()
-                    if s not in ('finalizing', 'awaiting_finalization'):
+                    if s not in ('finalizing', 'awaits_finalization'):
                         break
                     _time.sleep(0.5)
                 else:
