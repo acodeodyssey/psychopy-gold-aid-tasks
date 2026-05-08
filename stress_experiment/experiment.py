@@ -393,13 +393,25 @@ class Experiment:
         except Exception as e:
             print(f"[QUIT] Eye tracker stop failed (ok): {e}")
 
-        print("[QUIT] Stopping Pro Lab recording...")
+        print("[QUIT] Checking Pro Lab state before stop...")
+        prolab_state = 'unknown'
         try:
-            self._ttl.stop_recording()
+            prolab_state = self._ttl.get_state().get('state', 'unknown')
+            print(f"[QUIT] Pro Lab state: {prolab_state}")
         except Exception as e:
-            print(f"[QUIT] Pro Lab stop_recording failed (ok): {e}")
+            print(f"[QUIT] Could not get Pro Lab state: {e}")
 
-        if self._screen_recorder:
+        if prolab_state == 'recording':
+            print("[QUIT] Stopping Pro Lab recording...")
+            try:
+                self._ttl.stop_recording()
+                prolab_state = 'awaiting_finalization'
+            except Exception as e:
+                print(f"[QUIT] Pro Lab stop_recording failed: {e}")
+        else:
+            print(f"[QUIT] Pro Lab not recording (state: {prolab_state}), skipping stop.")
+
+        if self._screen_recorder and prolab_state == 'awaiting_finalization':
             print("[QUIT] Uploading screen recording to Pro Lab...")
             try:
                 result   = self._ttl.upload_media(f'{self.pid}_screen.mp4', 'video')
@@ -419,9 +431,8 @@ class Experiment:
 
         print("[QUIT] Finalizing Pro Lab recording...")
         try:
-            if self.rec:
+            if self.rec and prolab_state in ('awaiting_finalization', 'recording'):
                 self._ttl.finalize_recording(self.rec['recording_id'])
-                # Poll until Pro Lab leaves the finalizing state (it processes asynchronously)
                 deadline = _time.time() + 30
                 while _time.time() < deadline:
                     s = self._ttl.get_state().get('state', '')
@@ -433,7 +444,7 @@ class Experiment:
                     print("[QUIT] WARNING: Pro Lab did not finish finalizing within 30 s.")
                 print("[QUIT] Pro Lab recording finalized.")
             else:
-                print("[QUIT] No recording to finalize.")
+                print(f"[QUIT] Skipping finalize (state: {prolab_state}, rec: {bool(self.rec)}).")
         except Exception as e:
             print(f"[QUIT] WARNING: finalize_recording failed: {e}")
 
