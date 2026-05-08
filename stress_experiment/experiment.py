@@ -479,13 +479,16 @@ class Experiment:
                     # Bypass titta's finalize_recording: it omits end_timestamp,
                     # which this Pro Lab version requires (would return status 102
                     # then close the WebSocket, making any retry impossible).
-                    _fin_ts = str(rec_end_ts) if rec_end_ts else str(self._rec_start_ts)
-                    print(f"[QUIT] Sending FinalizeRecording (end_timestamp={_fin_ts})...")
+                    # Send as integer (not string) — some Pro Lab versions reject quoted timestamps.
+                    _fin_ts = rec_end_ts if rec_end_ts else self._rec_start_ts
+                    _fin_req = {"operation": "FinalizeRecording",
+                                "recording_id": self.rec['recording_id'],
+                                "end_timestamp": _fin_ts}
+                    import json as _json
+                    print(f"[QUIT] Sending FinalizeRecording: {_json.dumps(_fin_req)}")
                     _fin_resp = self._ttl.send_message(
                         self._ttl.external_presenter_address,
-                        {"operation": "FinalizeRecording",
-                         "recording_id": self.rec['recording_id'],
-                         "end_timestamp": _fin_ts}
+                        _fin_req
                     )
                     # Stop titta's ping-pong thread (normally done inside finalize_recording).
                     try:
