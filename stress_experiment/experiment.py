@@ -364,6 +364,16 @@ class Experiment:
     def quit(self, aborted=True):
         print("\n[QUIT] Starting cleanup...")
 
+        # Helper defined early so all blocks can use it.
+        def _get_prolab_state():
+            try:
+                s = self._ttl.get_state().get('state', 'unknown')
+                print(f"[QUIT] Pro Lab state query → '{s}'")
+                return s
+            except Exception:
+                print(f"[QUIT] get_state failed:\n{_tb.format_exc()}")
+                return 'unknown'
+
         if aborted:
             print("[QUIT] Sending abort marker...")
             try:
@@ -380,6 +390,24 @@ class Experiment:
         except Exception:
             print(f"[QUIT] End timestamp failed (ok):\n{_tb.format_exc()}")
 
+        # ── Stop Pro Lab recording BEFORE tearing down any data streams ────
+        # TittaLSLPy stream destruction and eye-tracker stop cause Pro Lab to
+        # lose its gaze source, after which it refuses StopRecording (103).
+        prolab_state = _get_prolab_state()
+
+        if prolab_state == 'recording':
+            print("[QUIT] Stopping Pro Lab recording...")
+            try:
+                self._ttl.stop_recording()
+                prolab_state = 'awaiting_finalization'
+                print("[QUIT] stop_recording succeeded.")
+            except Exception:
+                print(f"[QUIT] stop_recording raised:\n{_tb.format_exc()}")
+                prolab_state = _get_prolab_state()
+        else:
+            print(f"[QUIT] Skipping stop_recording (state='{prolab_state}').")
+
+        # ── Now it is safe to tear down data sources ───────────────────────
         print("[QUIT] Stopping gaze LSL sender...")
         try:
             self.sender_gaze.destroy('gaze')
@@ -399,30 +427,6 @@ class Experiment:
             self.tracker.save_data()
         except Exception:
             print(f"[QUIT] Eye tracker stop failed (ok):\n{_tb.format_exc()}")
-
-        # ── Pro Lab state-machine cleanup ──────────────────────────────────
-        def _get_prolab_state():
-            try:
-                s = self._ttl.get_state().get('state', 'unknown')
-                print(f"[QUIT] Pro Lab state query → '{s}'")
-                return s
-            except Exception:
-                print(f"[QUIT] get_state failed:\n{_tb.format_exc()}")
-                return 'unknown'
-
-        prolab_state = _get_prolab_state()
-
-        if prolab_state == 'recording':
-            print("[QUIT] Stopping Pro Lab recording...")
-            try:
-                self._ttl.stop_recording()
-                prolab_state = 'awaiting_finalization'
-                print("[QUIT] stop_recording succeeded.")
-            except Exception:
-                print(f"[QUIT] stop_recording raised:\n{_tb.format_exc()}")
-                prolab_state = _get_prolab_state()
-        else:
-            print(f"[QUIT] Skipping stop_recording (state='{prolab_state}').")
 
         if self._screen_recorder and prolab_state == 'awaiting_finalization':
             print("[QUIT] Uploading screen recording to Pro Lab...")
