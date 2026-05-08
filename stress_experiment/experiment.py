@@ -475,30 +475,26 @@ class Experiment:
         print(f"[QUIT] Finalizing Pro Lab recording (state='{prolab_state}')...")
         try:
             if self.rec and prolab_state in ('awaits_finalization', 'recording'):
-                try:
+                if hasattr(self._ttl, 'send_message'):
+                    # Bypass titta's finalize_recording: it omits end_timestamp,
+                    # which this Pro Lab version requires (would return status 102
+                    # then close the WebSocket, making any retry impossible).
+                    _fin_ts = str(rec_end_ts) if rec_end_ts else str(self._rec_start_ts)
+                    print(f"[QUIT] Sending FinalizeRecording (end_timestamp={_fin_ts})...")
+                    _fin_resp = self._ttl.send_message(
+                        self._ttl.external_presenter_address,
+                        {"operation": "FinalizeRecording",
+                         "recording_id": self.rec['recording_id'],
+                         "end_timestamp": _fin_ts}
+                    )
+                    # Stop titta's ping-pong thread (normally done inside finalize_recording).
+                    try:
+                        self._ttl._TalkToProLab__stop = True
+                    except Exception:
+                        pass
+                    assert _fin_resp['status_code'] == 0, _fin_resp
+                else:
                     self._ttl.finalize_recording(self.rec['recording_id'])
-                except AssertionError as _e:
-                    _resp = _e.args[0] if _e.args else {}
-                    if isinstance(_resp, dict) and _resp.get('status_code') == 102:
-                        # Newer Pro Lab requires end_timestamp in FinalizeRecording,
-                        # but the titta library doesn't pass it — send directly.
-                        _ts = str(rec_end_ts) if rec_end_ts else str(self._rec_start_ts)
-                        print(f"[QUIT] Retrying FinalizeRecording with end_timestamp={_ts}...")
-                        _fin_resp = self._ttl.send_message(
-                            self._ttl.external_presenter_address,
-                            {"operation": "FinalizeRecording",
-                             "recording_id": self.rec['recording_id'],
-                             "end_timestamp": _ts}
-                        )
-                        # Stop titta's internal ping-pong thread (normally done by
-                        # finalize_recording itself).
-                        try:
-                            self._ttl._TalkToProLab__stop = True
-                        except Exception:
-                            pass
-                        assert _fin_resp['status_code'] == 0, _fin_resp
-                    else:
-                        raise
                 deadline = _time.time() + 30
                 while _time.time() < deadline:
                     s = _get_prolab_state()
