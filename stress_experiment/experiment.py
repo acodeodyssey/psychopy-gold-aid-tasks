@@ -405,7 +405,6 @@ class Experiment:
         # TittaLSLPy stream destruction and eye-tracker stop cause Pro Lab to
         # lose its gaze source, after which it refuses StopRecording (103).
         prolab_state = _get_prolab_state()
-        we_stopped_recording = False  # True only when WE called stop_recording
 
         if prolab_state == 'recording':
             print("[QUIT] Stopping Pro Lab recording...")
@@ -413,7 +412,6 @@ class Experiment:
                 try:
                     self._ttl.stop_recording()
                     prolab_state = 'awaits_finalization'
-                    we_stopped_recording = True
                     print(f"[QUIT] stop_recording succeeded (attempt {attempt + 1}).")
                     break
                 except Exception:
@@ -456,48 +454,27 @@ class Experiment:
                 media_id = result.get('media_id')
                 print(f"[QUIT] Upload done (media_id={media_id}, md5={result.get('md5_checksum')})")
                 if media_id and self._rec_start_ts:
+                    # Use last_prolab_ts as end_timestamp: it's the timestamp of the
+                    # most recent Pro Lab event (e.g. block_aborted), which was sent
+                    # while the recording was live and is guaranteed within [T_start, T_end].
+                    # This avoids both the 201 error (rec_end_ts after T_end) and the
+                    # 102 error (no end_timestamp → Pro Lab can't determine timeline end).
+                    safe_end_ts = self.sender.last_prolab_ts or rec_end_ts
                     print("[QUIT] Linking screen recording to recording timeline...")
-                    kwargs = dict(
+                    self._ttl.send_stimulus_event(
                         recording_id=self.rec['recording_id'],
                         start_timestamp=str(self._rec_start_ts + cfg.SCREEN_RECORDER_INIT_MS),
                         media_id=media_id,
+                        end_timestamp=str(safe_end_ts) if safe_end_ts else None,
                     )
-                    # Only supply end_timestamp when WE stopped the recording —
-                    # if Pro Lab auto-stopped, rec_end_ts is after T_end and would
-                    # cause finalization to fail with status 201.
-                    if we_stopped_recording and rec_end_ts:
-                        kwargs['end_timestamp'] = str(rec_end_ts)
-                    self._ttl.send_stimulus_event(**kwargs)
-                    print("[QUIT] Stimulus event sent.")
+                    print(f"[QUIT] Stimulus event sent (end_ts={safe_end_ts}).")
             except Exception:
                 print(f"[QUIT] Screen recording upload/link failed:\n{_tb.format_exc()}")
 
         print(f"[QUIT] Finalizing Pro Lab recording (state='{prolab_state}')...")
         try:
             if self.rec and prolab_state in ('awaits_finalization', 'recording'):
-                if hasattr(self._ttl, 'send_message'):
-                    # Bypass titta's finalize_recording: it omits end_timestamp,
-                    # which this Pro Lab version requires (would return status 102
-                    # then close the WebSocket, making any retry impossible).
-                    # Send as integer (not string) — some Pro Lab versions reject quoted timestamps.
-                    _fin_ts = rec_end_ts if rec_end_ts else self._rec_start_ts
-                    _fin_req = {"operation": "FinalizeRecording",
-                                "recording_id": self.rec['recording_id'],
-                                "end_timestamp": _fin_ts}
-                    import json as _json
-                    print(f"[QUIT] Sending FinalizeRecording: {_json.dumps(_fin_req)}")
-                    _fin_resp = self._ttl.send_message(
-                        self._ttl.external_presenter_address,
-                        _fin_req
-                    )
-                    # Stop titta's ping-pong thread (normally done inside finalize_recording).
-                    try:
-                        self._ttl._TalkToProLab__stop = True
-                    except Exception:
-                        pass
-                    assert _fin_resp['status_code'] == 0, _fin_resp
-                else:
-                    self._ttl.finalize_recording(self.rec['recording_id'])
+                self._ttl.finalize_recording(self.rec['recording_id'])
                 deadline = _time.time() + 30
                 while _time.time() < deadline:
                     s = _get_prolab_state()

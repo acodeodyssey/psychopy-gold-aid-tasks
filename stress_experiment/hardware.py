@@ -145,7 +145,8 @@ class EventSender:
         self.to_master = to_master
         self.ttl       = ttl
         self.rec       = rec
-        self.min_ts    = None  # set to _rec_start_ts after recording confirmed
+        self.min_ts         = None  # set to _rec_start_ts after recording confirmed
+        self.last_prolab_ts = None  # timestamp of the most recent Pro Lab event (always in-bounds)
 
     def send(self, lsl=None, titta=None, prolab_label=None, prolab_code=None, prolab_ts=None):
         if titta:
@@ -164,6 +165,7 @@ class EventSender:
             self.ttl.send_custom_event(self.rec['recording_id'],
                                        str(prolab_ts),
                                        prolab_label, prolab_code)
+            self.last_prolab_ts = prolab_ts
 
     def push(self, msg):
         """Send a raw LSL sample (metadata / setup messages)."""
