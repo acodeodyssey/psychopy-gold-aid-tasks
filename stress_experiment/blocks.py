@@ -165,6 +165,9 @@ class GoNoGoBlock(Block):
 
             # Stimulus
             stim_obj = self.stimuli['go_circle'] if trial_type == 'go' else self.stimuli['nogo_circle']
+            # Check for escape buffered during fixation before clearing events.
+            if event.getKeys(['escape']):
+                return self._abort()
             event.clearEvents()
             response, rt = None, None
             t_response   = None

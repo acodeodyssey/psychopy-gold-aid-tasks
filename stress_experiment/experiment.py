@@ -405,6 +405,7 @@ class Experiment:
         # TittaLSLPy stream destruction and eye-tracker stop cause Pro Lab to
         # lose its gaze source, after which it refuses StopRecording (103).
         prolab_state = _get_prolab_state()
+        we_stopped_recording = False  # True only when WE called stop_recording
 
         if prolab_state == 'recording':
             print("[QUIT] Stopping Pro Lab recording...")
@@ -412,6 +413,7 @@ class Experiment:
                 try:
                     self._ttl.stop_recording()
                     prolab_state = 'awaits_finalization'
+                    we_stopped_recording = True
                     print(f"[QUIT] stop_recording succeeded (attempt {attempt + 1}).")
                     break
                 except Exception:
@@ -453,14 +455,19 @@ class Experiment:
                 result   = self._ttl.upload_media(f'{self.pid}_screen.mp4', 'video')
                 media_id = result.get('media_id')
                 print(f"[QUIT] Upload done (media_id={media_id}, md5={result.get('md5_checksum')})")
-                if media_id and self._rec_start_ts and rec_end_ts:
+                if media_id and self._rec_start_ts:
                     print("[QUIT] Linking screen recording to recording timeline...")
-                    self._ttl.send_stimulus_event(
+                    kwargs = dict(
                         recording_id=self.rec['recording_id'],
                         start_timestamp=str(self._rec_start_ts + cfg.SCREEN_RECORDER_INIT_MS),
                         media_id=media_id,
-                        end_timestamp=str(rec_end_ts),
                     )
+                    # Only supply end_timestamp when WE stopped the recording —
+                    # if Pro Lab auto-stopped, rec_end_ts is after T_end and would
+                    # cause finalization to fail with status 201.
+                    if we_stopped_recording and rec_end_ts:
+                        kwargs['end_timestamp'] = str(rec_end_ts)
+                    self._ttl.send_stimulus_event(**kwargs)
                     print("[QUIT] Stimulus event sent.")
             except Exception:
                 print(f"[QUIT] Screen recording upload/link failed:\n{_tb.format_exc()}")
