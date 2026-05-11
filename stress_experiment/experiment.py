@@ -408,7 +408,7 @@ class Experiment:
 
         if prolab_state == 'recording':
             print("[QUIT] Stopping Pro Lab recording...")
-            for attempt in range(5):
+            for attempt in range(7):
                 try:
                     self._ttl.stop_recording()
                     prolab_state = 'awaits_finalization'
