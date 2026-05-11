@@ -32,8 +32,9 @@ class Experiment:
         self.rec              = None
         self._ttl             = None
         self._settings        = None
-        self._screen_recorder = None
-        self._rec_start_ts    = None
+        self._screen_recorder     = None
+        self._rec_start_ts        = None
+        self._screen_recorder_init_us = 70_000  # fallback: 70 ms in μs
 
     # ── Setup ──────────────────────────────────────────────────────────────
     def setup(self):
@@ -230,8 +231,9 @@ class Experiment:
             self._screen_recorder.start()
             self.win.color = 'white'
             self.win.flip()
-            self._rec_start_ts    = int(self._ttl.get_time_stamp()['timestamp'])
-            self.sender.min_ts    = self._rec_start_ts
+            self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
+            t_sync_mono        = _time.monotonic()   # wall-clock reference for _rec_start_ts
+            self.sender.min_ts = self._rec_start_ts
             print(f"[REC] _rec_start_ts = {self._rec_start_ts}")
             # Reuse _rec_start_ts — avoids a second get_time_stamp() call that
             # could return a slightly different (potentially out-of-bounds) value.
@@ -240,6 +242,15 @@ class Experiment:
                              prolab_ts=self._rec_start_ts)
             self.win.color = 'black'
             self.win.flip()
+            # Measure actual FFmpeg spin-up delay: from Popen to first written frame.
+            # offset = time between _rec_start_ts and first captured frame, in μs.
+            t_first = self._screen_recorder.wait_for_first_frame(timeout=3.0)
+            if t_first is not None:
+                offset_us = max(0, int((t_first - t_sync_mono) * 1_000_000))
+            else:
+                offset_us = 70_000
+            print(f"[REC] screen recorder start offset = {offset_us} μs ({offset_us/1000:.1f} ms)")
+            self._screen_recorder_init_us = offset_us
         else:
             self._rec_start_ts = int(self._ttl.get_time_stamp()['timestamp'])
             self.sender.min_ts = self._rec_start_ts
@@ -463,7 +474,7 @@ class Experiment:
                     print("[QUIT] Linking screen recording to recording timeline...")
                     self._ttl.send_stimulus_event(
                         recording_id=self.rec['recording_id'],
-                        start_timestamp=str(self._rec_start_ts + cfg.SCREEN_RECORDER_INIT_MS),
+                        start_timestamp=str(self._rec_start_ts + self._screen_recorder_init_us),
                         media_id=media_id,
                         end_timestamp=str(safe_end_ts) if safe_end_ts else None,
                     )
