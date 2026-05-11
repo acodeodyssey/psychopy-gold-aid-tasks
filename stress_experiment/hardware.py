@@ -1,4 +1,3 @@
-import os
 import subprocess
 import threading
 import time
@@ -76,7 +75,6 @@ class ScreenRecorder:
         self.width        = width
         self.height       = height
         self._proc        = None
-        self._start_mono  = None  # monotonic time just after Popen
 
     @property
     def is_running(self):
@@ -100,13 +98,12 @@ class ScreenRecorder:
             '-pix_fmt', 'yuv420p',
             self.output_path,
         ]
-        self._proc       = subprocess.Popen(
+        self._proc = subprocess.Popen(
             cmd,
             stdin=subprocess.PIPE,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        self._start_mono = time.monotonic()
         print(f"[RECORDER] Started — {self.fps} fps, encoder={encoder}, "
               f"region=({self.offset_x},{self.offset_y} {self.width}x{self.height}) → {self.output_path}")
 
@@ -127,25 +124,6 @@ class ScreenRecorder:
         finally:
             self._proc = None
         print("[RECORDER] Stopped.")
-
-    def wait_for_first_frame(self, timeout=5.0):
-        """Block until FFmpeg has written the first encoded data to the output file.
-
-        Polls file size every 5 ms. Returns the monotonic timestamp (time.monotonic())
-        at the moment of detection, or None on timeout.
-        """
-        deadline = time.monotonic() + timeout
-        while time.monotonic() < deadline:
-            try:
-                if os.path.getsize(self.output_path) > 4096:
-                    t = time.monotonic()
-                    print(f"[RECORDER] First frame in {(t - self._start_mono)*1000:.1f} ms")
-                    return t
-            except OSError:
-                pass
-            time.sleep(0.005)
-        print(f"[RECORDER] WARNING: first frame not seen within {timeout:.1f}s")
-        return None
 
     def _pick_encoder(self):
         probe = subprocess.run(
