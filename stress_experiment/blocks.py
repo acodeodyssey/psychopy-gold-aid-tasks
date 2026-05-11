@@ -169,30 +169,33 @@ class GoNoGoBlock(Block):
             if event.getKeys(['escape']):
                 return self._abort()
             event.clearEvents()
-            response, rt    = None, None
-            t_response      = None
-            t_stim_ref      = None  # Pro Lab ts at stimulus-on event
-            dt_stim_ref     = None  # stim_clock value when t_stim_ref was captured
-            stim_clock      = core.Clock()
-            _esc = False
+            response, rt  = None, None
+            t_response    = None
+            _esc          = False
 
-            for frame in range(int(stim_dur * 60)):
+            # Flip first, then anchor both clocks to the same post-flip moment:
+            # t_stim_prolab and stim_clock start within microseconds of each other,
+            # so t_response = t_stim_prolab + rt_us cancels the network jitter.
+            stim_code = ('120' if trial_type == 'go' else '121') if self.is_stress \
+                       else ('122' if trial_type == 'go' else '123')
+            stim_obj.draw()
+            self.win.flip()
+            t_stim_prolab = int(self.sender.ttl.get_time_stamp()['timestamp'])
+            stim_clock    = core.Clock()
+            self.sender.send(
+                lsl=f'event,stimulus,{self.name},{trial_num},{trial_type}',
+                titta=f'stimulus_{trial_type}_{self.name}_trial_{trial_num}',
+                prolab_label=f'stimulus_{trial_type}', prolab_code=stim_code,
+                prolab_ts=t_stim_prolab)
+
+            for frame in range(int(stim_dur * 60) - 1):
                 stim_obj.draw()
                 self.win.flip()
-                if frame == 0:
-                    stim_code = ('120' if trial_type == 'go' else '121') if self.is_stress \
-                               else ('122' if trial_type == 'go' else '123')
-                    self.sender.send(
-                        lsl=f'event,stimulus,{self.name},{trial_num},{trial_type}',
-                        titta=f'stimulus_{trial_type}_{self.name}_trial_{trial_num}',
-                        prolab_label=f'stimulus_{trial_type}', prolab_code=stim_code)
-                    t_stim_ref  = self.sender.last_prolab_ts
-                    dt_stim_ref = stim_clock.getTime()
                 for k, t in event.getKeys(keyList=['space', 'escape'], timeStamped=stim_clock):
                     if k == 'escape':      _esc = True
                     elif response is None:
                         response, rt = 'press', t
-                        t_response = t_stim_ref + int((rt - dt_stim_ref) * 1_000_000)
+                        t_response = t_stim_prolab + int(rt * 1_000_000)
                 if _esc or response is not None:
                     break
             if _esc:
@@ -206,7 +209,7 @@ class GoNoGoBlock(Block):
                         if k == 'escape':      return self._abort()
                         elif response is None:
                             response, rt = 'press', t
-                            t_response = t_stim_ref + int((rt - dt_stim_ref) * 1_000_000)
+                            t_response = t_stim_prolab + int(rt * 1_000_000)
 
             # Feedback
             correct = (trial_type == 'go'   and response == 'press') or \
@@ -363,15 +366,26 @@ class ScanningBlock(Block):
             array_onset = block_timer.getTime()
             array_code = ('220' if target_present else '221') if self.is_stress \
                         else ('222' if target_present else '223')
+
+            # Flip first, then anchor both clocks to the same post-flip moment.
+            event.clearEvents()
+            self.stimuli['text'].text   = f"[{cfg.SCANNING_YES_KEY.upper()}] Vorhanden  |  [{cfg.SCANNING_NO_KEY.upper()}] Nicht vorhanden"
+            self.stimuli['text'].pos    = (0, -cfg.SCREEN_RES[1] / 2 + 30)
+            self.stimuli['text'].height = 30
+            for s in shape_stims: s.draw()
+            for d in dot_stims:
+                if d is not None: d.draw()
+            self.stimuli['text'].draw()
+            self.win.flip()
+            t_array_start_prolab       = int(self.sender.ttl.get_time_stamp()['timestamp'])
+            array_timer                = core.Clock()
             self.sender.send(
                 lsl=f'event,array_start,{self.name},{array_num},{target_present}',
                 titta=f'array_start_{self.name}_array_{array_num}_target_{target_present}',
                 prolab_label=f'array_start_target_{str(target_present).lower()}',
-                prolab_code=array_code)
-            t_array_start_prolab       = self.sender.last_prolab_ts
+                prolab_code=array_code,
+                prolab_ts=t_array_start_prolab)
 
-            event.clearEvents()
-            array_timer                = core.Clock()
             user_response, rt          = None, None
             t_response                 = None
             timed_out                  = False
@@ -380,9 +394,6 @@ class ScanningBlock(Block):
                 for s in shape_stims: s.draw()
                 for d in dot_stims:
                     if d is not None: d.draw()
-                self.stimuli['text'].text   = f"[{cfg.SCANNING_YES_KEY.upper()}] Vorhanden  |  [{cfg.SCANNING_NO_KEY.upper()}] Nicht vorhanden"
-                self.stimuli['text'].pos    = (0, -cfg.SCREEN_RES[1] / 2 + 30)
-                self.stimuli['text'].height = 30
                 self.stimuli['text'].draw()
                 self.win.flip()
 
