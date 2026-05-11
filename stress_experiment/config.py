@@ -16,7 +16,7 @@ SCREEN_RECORDER_FPS        = 60
 # gdigrab takes this long to capture its first frame after the process starts.
 # This shifts the video earlier in Pro Lab's timeline by this amount — correct
 # for it by offsetting start_timestamp in send_stimulus_event.
-SCREEN_RECORDER_INIT_MS    = 70
+SCREEN_RECORDER_INIT_MS    = 50
 
 # ── Timing (real-mode defaults; call apply_dummy_timings() to override) ────
 FEEDBACK_DURATION     = 1.0

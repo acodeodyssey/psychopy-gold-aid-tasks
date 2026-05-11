@@ -463,7 +463,7 @@ class Experiment:
                     print("[QUIT] Linking screen recording to recording timeline...")
                     self._ttl.send_stimulus_event(
                         recording_id=self.rec['recording_id'],
-                        start_timestamp=str(self._rec_start_ts),
+                        start_timestamp=str(self._rec_start_ts + cfg.SCREEN_RECORDER_INIT_MS * 1000),
                         media_id=media_id,
                         end_timestamp=str(safe_end_ts) if safe_end_ts else None,
                     )
