@@ -169,9 +169,11 @@ class GoNoGoBlock(Block):
             if event.getKeys(['escape']):
                 return self._abort()
             event.clearEvents()
-            response, rt = None, None
-            t_response   = None
-            stim_clock   = core.Clock()
+            response, rt    = None, None
+            t_response      = None
+            t_stim_ref      = None  # Pro Lab ts at stimulus-on event
+            dt_stim_ref     = None  # stim_clock value when t_stim_ref was captured
+            stim_clock      = core.Clock()
             _esc = False
 
             for frame in range(int(stim_dur * 60)):
@@ -184,11 +186,13 @@ class GoNoGoBlock(Block):
                         lsl=f'event,stimulus,{self.name},{trial_num},{trial_type}',
                         titta=f'stimulus_{trial_type}_{self.name}_trial_{trial_num}',
                         prolab_label=f'stimulus_{trial_type}', prolab_code=stim_code)
+                    t_stim_ref  = self.sender.last_prolab_ts
+                    dt_stim_ref = stim_clock.getTime()
                 for k, t in event.getKeys(keyList=['space', 'escape'], timeStamped=stim_clock):
                     if k == 'escape':      _esc = True
                     elif response is None:
                         response, rt = 'press', t
-                        t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
+                        t_response = t_stim_ref + int((rt - dt_stim_ref) * 1_000_000)
                 if _esc or response is not None:
                     break
             if _esc:
@@ -202,7 +206,7 @@ class GoNoGoBlock(Block):
                         if k == 'escape':      return self._abort()
                         elif response is None:
                             response, rt = 'press', t
-                            t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
+                            t_response = t_stim_ref + int((rt - dt_stim_ref) * 1_000_000)
 
             # Feedback
             correct = (trial_type == 'go'   and response == 'press') or \
@@ -364,6 +368,7 @@ class ScanningBlock(Block):
                 titta=f'array_start_{self.name}_array_{array_num}_target_{target_present}',
                 prolab_label=f'array_start_target_{str(target_present).lower()}',
                 prolab_code=array_code)
+            t_array_start_prolab       = self.sender.last_prolab_ts
 
             event.clearEvents()
             array_timer                = core.Clock()
@@ -387,7 +392,7 @@ class ScanningBlock(Block):
                     if k == 'escape':           return self._abort()
                     elif user_response is None:
                         user_response, rt = k, t
-                        t_response = int(self.sender.ttl.get_time_stamp()['timestamp'])
+                        t_response = t_array_start_prolab + int(rt * 1_000_000)
 
             if user_response is None:
                 timed_out, rt = True, array_duration
