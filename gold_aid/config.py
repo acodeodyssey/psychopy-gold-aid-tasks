@@ -1,6 +1,7 @@
 """One task configuration — what the GUI edits and the runner runs — saved as
 JSON: the task, the participant, its parameters, its stimulus images, the
-screen, and the LSL stream with every event's message and code."""
+screen, the LSL stream with every event's message, code and TTL value, and the
+TTL output (BIOPAC)."""
 
 import json
 import string
@@ -8,6 +9,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from gold_aid.tasks import spec
+from gold_aid.ttl import default_ttl
 
 
 @dataclass
@@ -19,6 +21,7 @@ class Config:
     screen: int = 0                                     # PsychoPy's screen index
     fullscreen: bool = True
     lsl: dict = field(default_factory=dict)             # stream_name, stream_type, numeric_stream, events
+    ttl: dict = field(default_factory=default_ttl)      # the TTL output (ttl.py)
     data_dir: str = 'data'
 
     def save(self, path) -> None:
@@ -48,6 +51,7 @@ def load(path) -> Config:
     cfg.images.update({k: v for k, v in data.get('images', {}).items() if k in cfg.images})
     lsl = data.get('lsl', {})
     cfg.lsl.update({k: v for k, v in lsl.items() if k != 'events'})
+    cfg.ttl.update(data.get('ttl', {}))
     for key, ev in lsl.get('events', {}).items():
         if key in cfg.lsl['events']:
             cfg.lsl['events'][key].update(ev)
@@ -67,10 +71,16 @@ def problems(cfg: Config) -> list:
             p.coerce(cfg.params.get(p.key, p.default))
         except (ValueError, TypeError) as e:
             out.append(str(e))
-    for slot, path in cfg.images.items():
-        if path and not Path(path).is_file():
-            out.append(f'Bild „{slot}“: {path} gibt es nicht')
-    codes = {}
+    for slot in s.images:
+        path = cfg.images.get(slot.key, '')
+        if not path:
+            if slot.required:
+                out.append(f'{slot.label}: {"ein Ordner" if slot.kind == "folder" else "ein Bild"} muss gesetzt sein')
+        elif slot.kind == 'folder' and not Path(path).is_dir():
+            out.append(f'{slot.label}: den Ordner {path} gibt es nicht')
+        elif slot.kind == 'file' and not Path(path).is_file():
+            out.append(f'{slot.label}: {path} gibt es nicht')
+    codes, ttls = {}, {}
     for key, ev in cfg.lsl.get('events', {}).items():
         try:
             unknown = template_fields(ev['lsl']) - set(s.placeholders)
@@ -86,6 +96,26 @@ def problems(cfg: Config) -> list:
             out.append(f'{key}: Code {ev["code"]} hat schon {codes[ev["code"]]}')
         else:
             codes[ev['code']] = key
+        ttl = ev.get('ttl', 0)
+        if not isinstance(ttl, int) or not 0 <= ttl <= 255:
+            out.append(f'{key}: der TTL-Wert muss 0–255 sein')
+        elif ttl and ttl in ttls:
+            out.append(f'{key}: TTL {ttl} hat schon {ttls[ttl]}')
+        elif ttl:
+            ttls[ttl] = key
+    if cfg.ttl.get('backend') not in ('off', 'parallel', 'serial'):
+        out.append('TTL: Ausgang muss off, parallel oder serial sein')
+    if not str(cfg.ttl.get('pulse_ms', '')).replace('.', '', 1).isdigit():
+        out.append('TTL: Pulsbreite in ms')
+    if cfg.ttl.get('backend') == 'serial' and not isinstance(cfg.ttl.get('baudrate'), int):
+        out.append('TTL: die Baudrate muss eine ganze Zahl sein')
+    if cfg.ttl.get('backend') == 'parallel':
+        try:
+            int(str(cfg.ttl.get('address')), 0)
+        except ValueError:
+            out.append('TTL: Parallelport-Adresse als Zahl, z. B. 0x378')
+    if s.check is not None and not out:
+        out += s.check(cfg)
     if not cfg.lsl.get('stream_name'):
         out.append('LSL: der Stream braucht einen Namen')
     if not str(cfg.participant).strip():

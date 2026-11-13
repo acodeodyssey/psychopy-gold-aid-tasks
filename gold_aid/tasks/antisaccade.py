@@ -14,7 +14,7 @@ make_trials() is pure (testable without PsychoPy); run() draws them.
 
 import random
 
-from gold_aid.tasks.base import Event, ImageSlot, Param, TaskSpec
+from gold_aid.tasks.base import Event, ImageSlot, Param, TaskSpec, frame_s, keep_showing
 
 PRO, ANTI = 'pro', 'anti'
 LEFT, RIGHT = 'left', 'right'
@@ -156,15 +156,19 @@ def run(win, params: dict, images: dict, events, rng: random.Random) -> list:
         keys = event.waitKeys(keyList=['space', 'escape'])
         return 'escape' not in keys
 
+    frame = frame_s(win)
+
     def phase(seconds, draw=(), on_flip=None):
-        """Draw `draw` for `seconds`; on_flip is sent with the first flip. False if aborted."""
+        """Draw `draw` for `seconds` from its first flip; on_flip is sent with that flip. False if aborted."""
         clock = core.Clock()
         first = True
-        while clock.getTime() < seconds:
+        while first or keep_showing(clock.getTime(), seconds, frame):
             for stim in draw:
                 stim.draw()
-            if first and on_flip:
-                win.callOnFlip(on_flip)
+            if first:
+                win.callOnFlip(clock.reset)
+                if on_flip:
+                    win.callOnFlip(on_flip)
             win.flip()
             first = False
             if event.getKeys(keyList=['escape']):

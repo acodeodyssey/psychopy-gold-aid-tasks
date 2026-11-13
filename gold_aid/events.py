@@ -1,8 +1,11 @@
 """Markers for every onset: an LSL string stream (the event's message, its
-placeholders filled) and, optionally, a numeric stream with its code — plus a
-log of everything sent, saved with the results."""
+placeholders filled), optionally a numeric stream with its code, and a TTL
+pulse with its value (BIOPAC, ttl.py) — plus a log of everything sent, saved
+with the results. send() is called on the flip that shows the onset."""
 
 import time
+
+from gold_aid.ttl import TtlOutput
 
 
 class _Blank(dict):
@@ -12,10 +15,11 @@ class _Blank(dict):
 
 class EventSender:
 
-    def __init__(self, lsl: dict, dummy: bool = False):
+    def __init__(self, lsl: dict, dummy: bool = False, ttl: dict | None = None):
         self.events = lsl['events']
-        self.log = []                                   # (time, key, code, message)
+        self.log = []                                   # (time, key, code, ttl, message)
         self._outlet = self._numeric = None
+        self.ttl = TtlOutput(ttl if (ttl and not dummy) else {'backend': 'off'})
         if not dummy:
             import pylsl
             info = pylsl.StreamInfo(lsl['stream_name'], lsl['stream_type'], 1, pylsl.IRREGULAR_RATE,
@@ -33,9 +37,14 @@ class EventSender:
 
     def send(self, key: str, **fields) -> None:
         msg, code = self.message(key, **fields)
+        ttl = int(self.events[key].get('ttl', 0) or 0)
+        self.ttl.pulse(ttl)                             # first: the most time-critical
         if self._outlet is not None:
             self._outlet.push_sample([msg])
         if self._numeric is not None:
             self._numeric.push_sample([int(code)])
-        self.log.append((time.time(), key, code, msg))
-        print(f'[EVENT] {code:>4} {msg}', flush=True)
+        self.log.append((time.time(), key, code, ttl, msg))
+        print(f'[EVENT] {code:>4} ttl {ttl:>3} {msg}', flush=True)
+
+    def close(self):
+        self.ttl.close()

@@ -1,8 +1,33 @@
 """What a task declares about itself, so the GUI and the runner need no
-task-specific code: its parameters, its image slots and its events (each an
-LSL message template and a numeric code, both editable in the GUI)."""
+task-specific code: its parameters, its image slots (a file, or a folder of
+pictures) and its events (each an LSL message template, a numeric code and a
+TTL value for BIOPAC, all editable in the GUI)."""
 
 from dataclasses import dataclass, field
+from pathlib import Path
+
+IMAGE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tif', '.tiff')
+
+
+def frame_s(win) -> float:
+    """The screen's frame period (PsychoPy measures it on opening the window)."""
+    return getattr(win, 'monitorFramePeriod', None) or 1 / 60
+
+
+def keep_showing(elapsed_s: float, until_s: float, frame: float) -> bool:
+    """After a flip at elapsed_s: is the next flip (one frame later) still before
+    until_s (half a frame tolerance)? So a step lasts round(duration / frame)
+    frames and the next one starts on the flip nearest its time."""
+    return elapsed_s + 1.5 * frame < until_s
+
+
+def picture_files(folder) -> list:
+    """The pictures in a folder (not its subfolders), sorted by name."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        return []
+    return sorted((f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_SUFFIXES),
+                  key=lambda f: f.name.lower())
 
 
 @dataclass(frozen=True)
@@ -41,6 +66,8 @@ class ImageSlot:
     key: str
     label: str
     help: str = ''                 # what is drawn when no image is set
+    kind: str = 'file'             # 'file' | 'folder' (a set of pictures)
+    required: bool = False
 
 
 @dataclass(frozen=True)
@@ -49,6 +76,7 @@ class Event:
     label: str
     lsl: str                       # template: {trial}, {condition}, {side}, {rt} …
     code: int                      # numeric marker (e.g. for Tobii Pro Lab)
+    ttl: int = 0                   # TTL value 1–255 for BIOPAC (0 = the event's place in the list)
 
 
 @dataclass
@@ -60,6 +88,7 @@ class TaskSpec:
     images: list = field(default_factory=list)
     events: list = field(default_factory=list)
     placeholders: tuple = ()       # what an event's LSL template may contain
+    check: object = None           # (config) -> [problems] the task adds (e.g. enough pictures)
 
     def param(self, key) -> Param:
         return next(p for p in self.params if p.key == key)
@@ -68,4 +97,6 @@ class TaskSpec:
         return {p.key: p.default for p in self.params}
 
     def default_events(self) -> dict:
-        return {e.key: {'lsl': e.lsl, 'code': e.code} for e in self.events}
+        """key → {lsl, code, ttl}; a TTL value left 0 is the event's place in the list (1, 2, …)."""
+        return {e.key: {'lsl': e.lsl, 'code': e.code, 'ttl': e.ttl or i}
+                for i, e in enumerate(self.events, start=1)}

@@ -18,7 +18,7 @@ def run(config_path, dummy: bool = False) -> Path | None:
         raise SystemExit('Die Konfiguration hat Fehler:\n  ' + '\n  '.join(found))
     task = TASKS[cfg.task]
     params = {p.key: p.coerce(cfg.params[p.key]) for p in task.SPEC.params}
-    events = EventSender(cfg.lsl, dummy=dummy)
+    events = EventSender(cfg.lsl, dummy=dummy, ttl=cfg.ttl)
 
     from psychopy import core, visual
     win = visual.Window(screen=int(cfg.screen), fullscr=bool(cfg.fullscreen), units='pix',
@@ -28,6 +28,7 @@ def run(config_path, dummy: bool = False) -> Path | None:
         results = task.run(win, params, cfg.images, events, random.Random())
     finally:
         win.close()
+        events.close()
     out = save_results(cfg, results, events.log)
     core.quit()
     return out
@@ -45,7 +46,7 @@ def save_results(cfg, results: list, log: list) -> Path:
             w.writerows(results)
     with open(folder / f'{cfg.task}_{cfg.participant}_{stamp}_events.csv', 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
-        w.writerow(['time', 'event', 'code', 'message'])
+        w.writerow(['time', 'event', 'code', 'ttl', 'message'])
         w.writerows(log)
     cfg.save(folder / f'{cfg.task}_{cfg.participant}_{stamp}_config.json')
     print(f'[DATA] {out}', flush=True)

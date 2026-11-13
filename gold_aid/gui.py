@@ -1,5 +1,6 @@
 """Setup GUI (tkinter): choose the task, set its parameters, its stimulus
-images and the screen; the LSL codes in a window of their own. "Starten"
+images and the screen; the markers (LSL codes, BIOPAC TTL values and the TTL
+output) in a window of their own. "Starten"
 saves the configuration and runs the task in its own process (PsychoPy and
 tkinter don't share a process well)."""
 
@@ -13,6 +14,8 @@ from tkinter import filedialog, messagebox, ttk
 from gold_aid.config import Config, default_config, default_lsl, load, problems
 from gold_aid.screens import list_screens
 from gold_aid.tasks import TASKS, spec
+from gold_aid.tasks.base import picture_files
+from gold_aid.ttl import TtlOutput, default_ttl
 
 LAST_CONFIG = Path('gold_aid_last.json')
 RUN_SCRIPT = Path(__file__).resolve().parent.parent / 'run_gold_aid.py'
@@ -44,15 +47,17 @@ class Tooltip:
 
 
 class LslCodesDialog(tk.Toplevel):
-    """The LSL stream and, per event, its message and code. Changes count on
-    "Übernehmen"; the main window's configuration is only changed then."""
+    """The markers: the LSL stream, the TTL output (BIOPAC) and, per event, its
+    LSL message, code and TTL value. Changes count on "Übernehmen" — then
+    on_apply(lsl, ttl); the main window's configuration is only changed then."""
 
-    def __init__(self, master, task: str, lsl: dict, on_apply):
+    def __init__(self, master, task: str, lsl: dict, on_apply, ttl: dict | None = None):
         super().__init__(master)
-        self.title('LSL-Codes')
+        self.title('Marker: LSL-Codes und TTL')
         self.transient(master)
         self.task, self.on_apply = task, on_apply
         self.lsl = copy.deepcopy(lsl)
+        self.ttl = dict(default_ttl(), **(ttl or {}))
         s = spec(task)
 
         top = ttk.Frame(self, padding=12)
@@ -69,20 +74,23 @@ class LslCodesDialog(tk.Toplevel):
         ttk.Label(top, foreground='grey', text='Platzhalter in Nachrichten: '
                   + '  '.join('{' + p + '}' for p in s.placeholders)).grid(row=2, column=0, columnspan=4,
                                                                            sticky='w', pady=(6, 0))
+        self._build_ttl()
 
         table = ttk.Frame(self, padding=(12, 0))
         table.pack(fill='both', expand=True)
-        for col, head in enumerate(('Ereignis', 'LSL-Nachricht', 'Code')):
+        for col, head in enumerate(('Ereignis', 'LSL-Nachricht', 'Code', 'TTL')):
             ttk.Label(table, text=head, font=('TkDefaultFont', 9, 'bold')).grid(row=0, column=col, sticky='w',
                                                                                padx=4, pady=(0, 4))
         self.rows = {}
         for r, ev in enumerate(s.events, start=1):
             current = self.lsl['events'][ev.key]
             msg, code = tk.StringVar(value=current['lsl']), tk.StringVar(value=str(current['code']))
+            ttl = tk.StringVar(value=str(current.get('ttl', 0)))
             ttk.Label(table, text=ev.label).grid(row=r, column=0, sticky='w', padx=4, pady=1)
             ttk.Entry(table, textvariable=msg, width=46).grid(row=r, column=1, sticky='we', padx=4, pady=1)
             ttk.Entry(table, textvariable=code, width=7).grid(row=r, column=2, sticky='w', padx=4, pady=1)
-            self.rows[ev.key] = (msg, code)
+            ttk.Entry(table, textvariable=ttl, width=5).grid(row=r, column=3, sticky='w', padx=4, pady=1)
+            self.rows[ev.key] = (msg, code, ttl)
         table.columnconfigure(1, weight=1)
 
         buttons = ttk.Frame(self, padding=12)
@@ -92,12 +100,61 @@ class LslCodesDialog(tk.Toplevel):
         ttk.Button(buttons, text='Übernehmen', command=self.apply).pack(side='right', padx=6)
         self.grab_set()
 
+    def _build_ttl(self):
+        box = ttk.LabelFrame(self, text='TTL-Ausgang (BIOPAC)', padding=8)
+        box.pack(fill='x', padx=12, pady=(0, 10))
+        self.ttl_vars = {k: tk.StringVar(value=str(self.ttl[k]))
+                         for k in ('backend', 'address', 'port', 'baudrate', 'pulse_ms')}
+        self.reset_var = tk.BooleanVar(value=bool(self.ttl['reset_byte']))
+        ttk.Label(box, text='Ausgang').grid(row=0, column=0, sticky='w')
+        ttk.Combobox(box, textvariable=self.ttl_vars['backend'], values=['off', 'parallel', 'serial'],
+                     state='readonly', width=9).grid(row=0, column=1, sticky='w', padx=6)
+        ttk.Label(box, text='Pulsbreite (ms)').grid(row=0, column=2, sticky='e', padx=(12, 0))
+        ttk.Entry(box, textvariable=self.ttl_vars['pulse_ms'], width=6).grid(row=0, column=3, sticky='w', padx=6)
+        ttk.Button(box, text='Testpuls (255)', command=self.test_pulse).grid(row=0, column=4, padx=(12, 0))
+        ttk.Label(box, text='Parallelport-Adresse').grid(row=1, column=0, sticky='w', pady=(4, 0))
+        ttk.Entry(box, textvariable=self.ttl_vars['address'], width=9).grid(
+            row=1, column=1, sticky='w', padx=6, pady=(4, 0))
+        ttk.Label(box, text='Seriell: Port').grid(row=1, column=2, sticky='e', padx=(12, 0), pady=(4, 0))
+        ttk.Entry(box, textvariable=self.ttl_vars['port'], width=7).grid(
+            row=1, column=3, sticky='w', padx=6, pady=(4, 0))
+        ttk.Label(box, text='Baud').grid(row=1, column=4, sticky='e', pady=(4, 0))
+        ttk.Entry(box, textvariable=self.ttl_vars['baudrate'], width=8).grid(
+            row=1, column=5, sticky='w', padx=6, pady=(4, 0))
+        ttk.Checkbutton(box, text='nach dem Puls 0 senden', variable=self.reset_var).grid(
+            row=1, column=6, sticky='w', padx=(6, 0), pady=(4, 0))
+        ttk.Label(box, foreground='grey', text='Parallel: z. B. 0x378 bzw. die Adresse der PCIe-Karte (Gerätemanager), '
+                  'am BIOPAC über das STP100D. Seriell: ein TTL-Modul, das ein Byte je Wert ausgibt. '
+                  'TTL 0 = für dieses Ereignis kein Puls.', wraplength=640).grid(
+            row=2, column=0, columnspan=7, sticky='w', pady=(6, 0))
+
+    def collect_ttl(self) -> dict:
+        ttl = {k: v.get().strip() for k, v in self.ttl_vars.items()}
+        ttl['reset_byte'] = self.reset_var.get()
+        ttl['baudrate'] = _number(ttl['baudrate'])
+        ttl['pulse_ms'] = _number(ttl['pulse_ms'])
+        return ttl
+
+    def test_pulse(self):
+        """One pulse of 255 (every line high) through the output as set here, to see it in AcqKnowledge."""
+        ttl = self.collect_ttl()
+        if ttl['backend'] == 'off':
+            messagebox.showinfo('TTL', 'Der Ausgang ist aus.', parent=self)
+            return
+        try:
+            out = TtlOutput(ttl)
+            out.pulse(255)
+            out.close()
+        except Exception as e:
+            messagebox.showerror('TTL', f'Testpuls ging nicht:\n{e}', parent=self)
+            return
+        messagebox.showinfo('TTL', 'Testpuls 255 gesendet.', parent=self)
+
     def collect(self) -> dict:
         lsl = {'stream_name': self.name_var.get().strip(), 'stream_type': self.type_var.get().strip(),
                'numeric_stream': self.numeric_var.get(), 'events': {}}
-        for key, (msg, code) in self.rows.items():
-            text = code.get().strip()
-            lsl['events'][key] = {'lsl': msg.get(), 'code': int(text) if text.lstrip('-').isdigit() else text}
+        for key, (msg, code, ttl) in self.rows.items():
+            lsl['events'][key] = {'lsl': msg.get(), 'code': _number(code.get()), 'ttl': _number(ttl.get())}
         return lsl
 
     def reset(self):
@@ -105,20 +162,27 @@ class LslCodesDialog(tk.Toplevel):
         self.name_var.set(d['stream_name'])
         self.type_var.set(d['stream_type'])
         self.numeric_var.set(d['numeric_stream'])
-        for key, (msg, code) in self.rows.items():
+        for key, (msg, code, ttl) in self.rows.items():
             msg.set(d['events'][key]['lsl'])
             code.set(str(d['events'][key]['code']))
+            ttl.set(str(d['events'][key]['ttl']))
 
     def apply(self):
-        lsl = self.collect()
+        lsl, ttl = self.collect(), self.collect_ttl()
         check = default_config(self.task)
-        check.lsl = lsl
-        found = [p for p in problems(check) if p.startswith(tuple(lsl['events'])) or p.startswith('LSL')]
+        check.lsl, check.ttl = lsl, ttl
+        found = [p for p in problems(check) if p.startswith(tuple(lsl['events']) + ('LSL', 'TTL'))]
         if found:
-            messagebox.showerror('LSL-Codes', '\n'.join(found), parent=self)
+            messagebox.showerror('Marker', '\n'.join(found), parent=self)
             return
-        self.on_apply(lsl)
+        self.on_apply(lsl, ttl)
         self.destroy()
+
+
+def _number(text: str):
+    """An int from an entry's text, else the text as it is (problems() names it)."""
+    text = str(text).strip()
+    return int(text) if text.lstrip('-').isdigit() else text
 
 
 class App(tk.Tk):
@@ -172,7 +236,7 @@ class App(tk.Tk):
         # buttons — 5 · LSL codes in their own window
         buttons = ttk.Frame(outer)
         buttons.pack(fill='x', pady=(14, 0))
-        ttk.Button(buttons, text='LSL-Codes …', command=self._open_lsl).pack(side='left')
+        ttk.Button(buttons, text='Marker (LSL / TTL) …', command=self._open_lsl).pack(side='left')
         ttk.Button(buttons, text='Laden …', command=self._load).pack(side='left', padx=(12, 0))
         ttk.Button(buttons, text='Speichern …', command=self._save).pack(side='left', padx=6)
         ttk.Button(buttons, text='Starten', command=self._start).pack(side='right')
@@ -221,11 +285,12 @@ class App(tk.Tk):
             child.destroy()
         self.image_vars, self.previews = {}, {}
         for r, slot in enumerate(spec(task).images):
-            ttk.Label(self.images_frame, text=slot.label, width=10).grid(row=r, column=0, sticky='w', pady=2)
+            ttk.Label(self.images_frame, text=slot.label + (' *' if slot.required else ''),
+                      width=18).grid(row=r, column=0, sticky='w', pady=2)
             var = tk.StringVar()
             ttk.Entry(self.images_frame, textvariable=var, width=52).grid(row=r, column=1, sticky='we', pady=2)
-            ttk.Button(self.images_frame, text='Wählen …',
-                       command=lambda v=var: self._choose_image(v)).grid(row=r, column=2, padx=4)
+            ttk.Button(self.images_frame, text='Ordner …' if slot.kind == 'folder' else 'Wählen …',
+                       command=lambda v=var, k=slot.kind: self._choose_image(v, k)).grid(row=r, column=2, padx=4)
             ttk.Button(self.images_frame, text='×', width=2, command=lambda v=var: v.set('')).grid(row=r, column=3)
             preview = ttk.Label(self.images_frame, text=slot.help, foreground='grey')
             preview.grid(row=r, column=4, sticky='w', padx=8)
@@ -285,8 +350,11 @@ class App(tk.Tk):
         if self.screens:
             self.screen_box.current(min(int(getattr(self.cfg, 'screen', 0)), len(self.screens) - 1))
 
-    def _choose_image(self, var):
-        path = filedialog.askopenfilename(parent=self, title='Stimulusbild wählen', filetypes=IMAGE_TYPES)
+    def _choose_image(self, var, kind='file'):
+        if kind == 'folder':
+            path = filedialog.askdirectory(parent=self, title='Bilderordner wählen')
+        else:
+            path = filedialog.askopenfilename(parent=self, title='Stimulusbild wählen', filetypes=IMAGE_TYPES)
         if path:
             var.set(path)
 
@@ -294,6 +362,9 @@ class App(tk.Tk):
         path = var.get().strip()
         if not path:
             label.config(image='', text=default_text)
+            return
+        if Path(path).is_dir():
+            label.config(image='', text=f'{len(picture_files(path))} Bilder')
             return
         try:
             from PIL import Image, ImageTk
@@ -305,10 +376,10 @@ class App(tk.Tk):
             label.config(image='', text='Bild nicht lesbar' if Path(path).exists() else 'Datei fehlt')
 
     def _open_lsl(self):
-        def apply(lsl):
-            self.cfg.lsl = lsl
-            self.status.config(text='LSL-Codes übernommen')
-        LslCodesDialog(self, self.cfg.task, self.cfg.lsl, apply)
+        def apply(lsl, ttl):
+            self.cfg.lsl, self.cfg.ttl = lsl, ttl
+            self.status.config(text=f'Marker übernommen (TTL: {ttl["backend"]})')
+        LslCodesDialog(self, self.cfg.task, self.cfg.lsl, apply, self.cfg.ttl)
 
     def _checked(self) -> Config | None:
         cfg = self._collect()
