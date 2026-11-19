@@ -22,7 +22,7 @@ def run(config_path, dummy: bool = False) -> Path | None:
 
     from psychopy import core, visual
     win = visual.Window(screen=int(cfg.screen), fullscr=bool(cfg.fullscreen), units='pix',
-                        color=params.get('background', 'black'), allowGUI=not cfg.fullscreen, checkTiming=False)
+                        color=params.get('background', 'black'), allowGUI=not cfg.fullscreen, checkTiming=True)
     win.mouseVisible = False
     try:
         results = task.run(win, params, cfg.images, events, random.Random())

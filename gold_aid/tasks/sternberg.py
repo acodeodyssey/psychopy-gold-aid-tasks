@@ -52,8 +52,10 @@ SPEC = TaskSpec(
               'Weiter mit der Leertaste.'),
     ],
     images=[
-        ImageSlot('pictures', 'Bilder (Test)', 'ein Ordner mit den Bildern', kind='folder', required=True),
-        ImageSlot('practice_pictures', 'Bilder (Übung)', 'ein Ordner, andere Bilder als im Test', kind='folder'),
+        ImageSlot('pictures', 'Bilder (Test)', 'ein Ordner mit den Bildern', kind='folder', required=True,
+                  default='sternberg/test'),
+        ImageSlot('practice_pictures', 'Bilder (Übung)', 'ein Ordner, andere Bilder als im Test', kind='folder',
+                  default='sternberg/practice'),
     ],
     events=[
         Event('task_start', 'Aufgabe Start', 'event,task_start,sternberg', 700),

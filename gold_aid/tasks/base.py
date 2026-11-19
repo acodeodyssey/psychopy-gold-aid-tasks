@@ -6,6 +6,7 @@ TTL value for BIOPAC, all editable in the GUI)."""
 from dataclasses import dataclass, field
 from pathlib import Path
 
+STIMULI = Path(__file__).resolve().parent.parent / 'stimuli'   # the default pictures (stimuli/README.md)
 IMAGE_SUFFIXES = ('.png', '.jpg', '.jpeg', '.bmp', '.gif', '.tif', '.tiff')
 
 
@@ -68,6 +69,10 @@ class ImageSlot:
     help: str = ''                 # what is drawn when no image is set
     kind: str = 'file'             # 'file' | 'folder' (a set of pictures)
     required: bool = False
+    default: str = ''              # under stimuli/ ('' = none: the plain shape)
+
+    def default_path(self) -> str:
+        return str(STIMULI / self.default) if self.default else ''
 
 
 @dataclass(frozen=True)

@@ -56,8 +56,8 @@ SPEC = TaskSpec(
               'Weiter mit der Leertaste.'),
     ],
     images=[
-        ImageSlot('center', 'Mitte (Krabbe)', 'ohne Bild: ein Kreis'),
-        ImageSlot('target', 'Ziel (Schildkröte)', 'ohne Bild: ein Quadrat'),
+        ImageSlot('center', 'Mitte (Krabbe)', 'ohne Bild: ein Kreis', default='gap_overlap/krabbe.png'),
+        ImageSlot('target', 'Ziel (Schildkröte)', 'ohne Bild: ein Quadrat', default='gap_overlap/schildkroete.png'),
     ],
     events=[
         Event('task_start', 'Aufgabe Start', 'event,task_start,gap_overlap', 600),
@@ -137,7 +137,9 @@ def run(win, params: dict, images: dict, events, rng: random.Random) -> list:
     target = image_or('target', params['target_size_px'],
                       lambda: visual.Rect(win, width=params['target_size_px'], height=params['target_size_px'],
                                           fillColor='white', lineColor='white', units='pix'))
-    beep = sound.Sound(value=params['tone_hz'], secs=params['tone_ms'] / 1000.0, volume=params['tone_volume'])
+    # stereo=True: PsychoPy's PTB backend only opens a stream itself with the channels given
+    beep = sound.Sound(value=params['tone_hz'], secs=params['tone_ms'] / 1000.0, volume=params['tone_volume'],
+                       stereo=True)
     text = visual.TextStim(win, height=32, units='pix', wrapWidth=win.size[0] * 0.7, color='white')
     edge_x = win.size[0] / 2 - params['target_margin_px']
     frame = frame_s(win)

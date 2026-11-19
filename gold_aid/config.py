@@ -30,7 +30,7 @@ class Config:
 
 def default_config(task: str) -> Config:
     s = spec(task)
-    return Config(task=task, params=s.defaults(), images={i.key: '' for i in s.images},
+    return Config(task=task, params=s.defaults(), images={i.key: i.default_path() for i in s.images},
                   lsl=default_lsl(task))
 
 

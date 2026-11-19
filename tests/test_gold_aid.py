@@ -493,3 +493,40 @@ def test_a_sternberg_run_keeps_the_times_and_scores(monkeypatch, tmp_path):
     feedback = [t for k, t in main if k.startswith('feedback_')]
     assert all(abs((b - a) - 1.5) < 1 / 60 + 1e-9 for a, b in zip(feedback, fixations[1:]))
     assert [k for k, _ in main].count('feedback_incorrect') == 1
+
+
+def test_every_task_runs_as_it_comes_with_its_default_pictures():
+    for name in ('antisaccade', 'gap_overlap', 'sternberg'):
+        assert gc.problems(gc.default_config(name)) == [], name
+    cfg = gc.default_config('sternberg')
+    trials, loaded = stb.prepare(cfg.images['pictures'], 40, dict(STB), random.Random(9))
+    assert len(trials) == 40 and len(loaded) == 68
+    practice = {f.name for f in stb.picture_files(cfg.images['practice_pictures'])}
+    assert len(practice) == 12 and not practice & set(loaded)
+
+
+def test_the_gui_shows_why_a_run_failed(monkeypatch, tmp_path):
+    tk = pytest.importorskip('tkinter')
+    import subprocess
+    import tempfile
+    from gold_aid import gui
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(gui, 'list_screens', lambda: [(0, 'Bildschirm 1')])
+    try:
+        app = gui.App()
+    except tk.TclError as e:
+        pytest.skip(f'no display: {e}')
+    app.withdraw()
+    errors = []
+    monkeypatch.setattr(gui.messagebox, 'showerror', lambda *a, **kw: errors.append(a))
+    monkeypatch.setattr(app, 'after', lambda ms, fn, *args: None)    # _watch is called by hand
+    try:
+        log = tempfile.TemporaryFile()
+        proc = subprocess.Popen([sys.executable, '-c', "raise ModuleNotFoundError(\"No module named 'psychopy'\")"],
+                                stderr=log)
+        proc.wait()
+        app._watch(proc, log, 'Sternberg')
+        assert errors and "No module named 'psychopy'" in errors[0][1]
+        assert 'abgebrochen' in app.status.cget('text')
+    finally:
+        app.destroy()

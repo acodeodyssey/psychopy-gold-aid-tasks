@@ -7,6 +7,11 @@ python run_gold_aid.py                          # the GUI
 python run_gold_aid.py --run CONFIG [--dummy]   # run a configured task (--dummy: no LSL, markers printed)
 ```
 
+On Windows with PsychoPy's Python. On the Linux lab machine there is a venv of its own,
+`/venv-psychopy` (Python 3.10, PsychoPy 2024.2.4 without its GUI dependencies such as wxPython):
+`/venv-psychopy/bin/python run_gold_aid.py`. The window measures the screen's frame rate on
+opening (the steps' frame rounding depends on it).
+
 ## The GUI
 
 1. **Aufgabe** — which task, and the participant ID.

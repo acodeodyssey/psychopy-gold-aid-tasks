@@ -7,6 +7,7 @@ tkinter don't share a process well)."""
 import copy
 import subprocess
 import sys
+import tempfile
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
@@ -417,8 +418,26 @@ class App(tk.Tk):
         cfg.save(LAST_CONFIG)
         self.cfg = cfg
         cmd = [sys.executable, str(RUN_SCRIPT), '--run', str(LAST_CONFIG)] + (['--dummy'] if self.dummy_var.get() else [])
-        subprocess.Popen(cmd)
+        log = tempfile.TemporaryFile()
+        proc = subprocess.Popen(cmd, stderr=log)
         self.status.config(text=f'{spec(cfg.task).title} gestartet ({cfg.participant})')
+        self.after(500, self._watch, proc, log, spec(cfg.task).title)
+
+    def _watch(self, proc, log, title):
+        """Tell when the run ends; with its error if it failed."""
+        code = proc.poll()
+        if code is None:
+            self.after(500, self._watch, proc, log, title)
+            return
+        log.seek(0)
+        error = log.read().decode('utf-8', 'replace').strip()
+        log.close()
+        if code == 0:
+            self.status.config(text=f'{title} beendet')
+            return
+        self.status.config(text=f'{title} abgebrochen (Fehler {code})')
+        lines = error.splitlines()
+        messagebox.showerror('Lauf fehlgeschlagen', '\n'.join(lines[-12:]) or f'Exit-Code {code}', parent=self)
 
 
 def main():
