@@ -1,0 +1,20 @@
+# Run outputs (participant data, not code)
+data/
+experiment_*.log
+*_progress_*.json
+*.h5
+*_screen.mp4
+# GOLD-AID GUI: the last configuration, local to this machine
+gold_aid_last.json
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Editors/OS, local Claude Code settings
+.vscode/
+.idea/
+.claude/settings.local.json
+Thumbs.db
+.DS_Store
