@@ -1,5 +1,7 @@
 # PsychoPy GOLD-AID Tasks
 
+**Installation unter Windows (deutsch, Schritt für Schritt): [ANLEITUNG_WINDOWS.md](ANLEITUNG_WINDOWS.md)**
+
 Eye-movement tasks (antisaccade, gap/overlap, Sternberg) in PsychoPy with a setup GUI:
 
 ```
