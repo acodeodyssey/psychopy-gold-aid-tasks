@@ -22,6 +22,16 @@ def keep_showing(elapsed_s: float, until_s: float, frame: float) -> bool:
     return elapsed_s + 1.5 * frame < until_s
 
 
+def load_picture(path, size: int):
+    """The picture fitted into size × size on a transparent square (PIL)."""
+    from PIL import Image
+    img = Image.open(path).convert('RGBA')
+    img.thumbnail((size, size))
+    square = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+    square.paste(img, ((size - img.width) // 2, (size - img.height) // 2))
+    return square
+
+
 def picture_files(folder) -> list:
     """The pictures in a folder (not its subfolders), sorted by name."""
     folder = Path(folder)

@@ -192,7 +192,10 @@ class App(tk.Tk):
         super().__init__()
         self.title('GOLD-AID – Aufgaben')
         self.minsize(720, 560)
-        self.cfg = load(LAST_CONFIG) if LAST_CONFIG.is_file() else default_config(next(iter(TASKS)))
+        try:
+            self.cfg = load(LAST_CONFIG) if LAST_CONFIG.is_file() else default_config(next(iter(TASKS)))
+        except ValueError:                       # e.g. the last run was a task that has been removed
+            self.cfg = default_config(next(iter(TASKS)))
         self.screens = []
         self._build()
         self._show(self.cfg)

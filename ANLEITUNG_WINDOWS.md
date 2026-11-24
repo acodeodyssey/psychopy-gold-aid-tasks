@@ -3,8 +3,8 @@
 Diese Anleitung ist für alle, die noch nie mit Python oder PsychoPy gearbeitet haben.
 Gehen Sie die Schritte der Reihe nach durch. Sie brauchen keine Programmierkenntnisse.
 
-Die Aufgaben sind **Antisakkaden**, **Gap/Overlap** und **Sternberg**. Sie werden in einem
-Einstellungsfenster ausgewählt und gestartet.
+Die Aufgabe ist der **CPT**: Zwei Bilder nacheinander, Tiere und Pflanzen. Bei Tier, dann Tier
+drückt man die Leertaste. Sie wird in einem Einstellungsfenster eingestellt und gestartet.
 
 **Datenschutz:** Geben Sie als Teilnehmer-ID nie einen echten Namen ein. Nehmen Sie nur einen
 Code wie `test01`.
@@ -92,13 +92,13 @@ pylsl nicht. Schicken Sie uns dann ein Bildschirmfoto vom Menü „Werkzeuge“.
 
 Gehen Sie das Fenster von oben nach unten durch:
 
-1. **Aufgabe:** Wählen Sie in der Liste die Aufgabe. Darunter steht eine kurze Beschreibung.
+1. **Aufgabe:** In der Liste steht der CPT. Darunter steht eine kurze Beschreibung.
    Rechts tragen Sie bei **Teilnehmer-ID** einen Code ein, z. B. `test01`.
 2. **Parameter:** Hier stehen die Einstellungen der Aufgabe, zum Beispiel Zeiten und
    Durchgänge. Fahren Sie mit der Maus über eine Bezeichnung, dann erscheint eine Erklärung.
    Für einen ersten Versuch lassen Sie alles, wie es ist.
-3. **Stimulusbilder:** Hier können Sie eigene Bilder wählen. Leer bedeutet: eine einfache Form.
-   Felder mit `*` müssen ausgefüllt sein (bei Sternberg ist ein Bilderordner schon dabei).
+3. **Stimulusbilder:** Hier legen Sie fest, welche Bilder gezeigt werden. Beim CPT sind das zwei Ordner, **Tiere** und **Pflanzen**. Beispielbilder sind schon
+   eingetragen.
 4. **Bildschirm:** Welcher Monitor die Aufgabe zeigt. Bei einem einzigen Monitor bleibt es bei
    `0`. Mit **„Neu erkennen“** sucht PsychoPy die angeschlossenen Monitore. **„Vollbild“** sollte
    angehakt sein.

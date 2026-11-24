@@ -8,7 +8,7 @@ import string
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from gold_aid.tasks import spec
+from gold_aid.tasks import TASKS, spec
 from gold_aid.ttl import default_ttl
 
 
@@ -43,6 +43,8 @@ def load(path) -> Config:
     """A saved configuration, completed with the task's defaults for anything it lacks
     (a parameter or event added to the task since it was saved)."""
     data = json.loads(Path(path).read_text(encoding='utf-8'))
+    if data.get('task') not in TASKS:
+        raise ValueError(f'die Aufgabe {data.get("task")!r} gibt es nicht (mehr)')
     cfg = default_config(data['task'])
     for key in ('participant', 'screen', 'fullscreen', 'data_dir'):
         if key in data:

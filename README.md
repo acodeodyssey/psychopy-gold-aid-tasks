@@ -2,7 +2,7 @@
 
 **Installation unter Windows (deutsch, Schritt für Schritt): [ANLEITUNG_WINDOWS.md](ANLEITUNG_WINDOWS.md)**
 
-Eye-movement tasks (antisaccade, gap/overlap, Sternberg) in PsychoPy with a setup GUI:
+The CPT (cued Go/NoGo with animals and plants, Münger et al. 2022) in PsychoPy with a setup GUI:
 
 ```
 python run_gold_aid.py                          # the GUI
