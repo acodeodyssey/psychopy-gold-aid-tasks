@@ -2,7 +2,8 @@
 
 **Installation unter Windows (deutsch, Schritt für Schritt): [ANLEITUNG_WINDOWS.md](ANLEITUNG_WINDOWS.md)**
 
-The CPT (cued Go/NoGo with animals and plants, Münger et al. 2022) in PsychoPy with a setup GUI:
+Four tasks in PsychoPy with a setup GUI: CPT (cued Go/NoGo with animals and plants, Münger et al.
+2022), Sternberg (working memory), gap/overlap and antisaccade:
 
 ```
 python run_gold_aid.py                          # the GUI

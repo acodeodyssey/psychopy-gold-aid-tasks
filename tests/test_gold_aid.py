@@ -129,9 +129,9 @@ def test_loading_an_old_file_fills_in_what_it_lacks(tmp_path):
     assert set(cfg.lsl['events']) == set(spec('cpt').default_events())
 
 
-def test_a_file_of_a_removed_task_is_refused_by_name(tmp_path):
-    (tmp_path / 'old.json').write_text('{"task": "sternberg"}', encoding='utf-8')
-    with pytest.raises(ValueError, match='sternberg'):
+def test_a_file_of_an_unknown_task_is_refused_by_name(tmp_path):
+    (tmp_path / 'old.json').write_text('{"task": "gibtsnicht"}', encoding='utf-8')
+    with pytest.raises(ValueError, match='gibtsnicht'):
         gc.load(tmp_path / 'old.json')
 
 
@@ -331,7 +331,7 @@ def test_the_gui_builds_collects_and_takes_lsl_codes(monkeypatch, tmp_path):
     tk = pytest.importorskip('tkinter')
     from gold_aid import gui
     monkeypatch.chdir(tmp_path)
-    (tmp_path / 'gold_aid_last.json').write_text('{"task": "sternberg"}', encoding='utf-8')   # a removed task
+    (tmp_path / 'gold_aid_last.json').write_text('{"task": "gibtsnicht"}', encoding='utf-8')   # an unknown task
     monkeypatch.setattr(gui, 'LAST_CONFIG', tmp_path / 'gold_aid_last.json')
     monkeypatch.setattr(gui, 'list_screens', lambda: [(0, 'Bildschirm 1'), (1, 'Bildschirm 2')])
     monkeypatch.setattr(tk.Toplevel, 'grab_set', lambda self: None)
@@ -373,6 +373,13 @@ def test_the_gui_builds_collects_and_takes_lsl_codes(monkeypatch, tmp_path):
         app.image_vars['animals'].set(str(_pictures(tmp_path / 'tiere', 5, 't')))
         app.image_vars['plants'].set(str(_pictures(tmp_path / 'pflanzen', 5, 'f')))
         assert gc.problems(app._collect()) == []
+
+        assert list(gui.TASKS) == ['cpt', 'sternberg', 'gap_overlap', 'antisaccade']
+        for i, name in enumerate(gui.TASKS):                      # every task can be chosen and is ready to start
+            app.task_box.current(i)
+            app._task_changed()
+            cfg = app._collect()
+            assert cfg.task == name and gc.problems(cfg) == []
     finally:
         app.destroy()
 
